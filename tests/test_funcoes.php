@@ -22,3 +22,7 @@ $_SESSION = [];
 flash_definir('success', 'Salvo');
 teste('flash_ida_e_volta', iguais([['tipo' => 'success', 'mensagem' => 'Salvo']], flash_obter())
     && iguais([], flash_obter()));
+
+$_GET = ['busca' => 'vila', 'lista' => ['x']];
+teste('get_texto', iguais('vila', get_texto('busca')) && iguais('', get_texto('lista')) && iguais('', get_texto('nada')));
+$_GET = [];
