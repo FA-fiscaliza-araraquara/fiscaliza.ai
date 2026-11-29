@@ -8,7 +8,7 @@ $ultimas = ultimas_denuncias_publicadas($conn, 6);
 $titulo_pagina = 'Início';
 require __DIR__ . '/includes/cabecalho.php';
 
-$link_denunciar = ($nivel === 'cidadao') ? '/fiscaliza/denuncias/nova.php' : '/fiscaliza/auth/login.php';
+$link_denunciar = ($nivel_menu === 'cidadao') ? '/fiscaliza/denuncias/nova.php' : '/fiscaliza/auth/login.php';
 ?>
 
 <section class="destaque">
