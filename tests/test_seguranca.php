@@ -36,3 +36,9 @@ try {
 } catch (Throwable $erro) {
     teste('csrf_array_rejeitado', iguais('sem exceção', get_class($erro)));
 }
+
+$_SESSION = [];
+$token_antes = csrf_token();
+login_usuario(['id' => 1, 'nome' => 'Administrador', 'nivel' => 'admin']);
+teste('login_renova_csrf', csrf_token() !== $token_antes && csrf_validar(csrf_token()));
+$_SESSION = [];

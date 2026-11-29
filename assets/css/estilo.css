@@ -310,3 +310,105 @@ h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
 @media (max-width: 575.98px) {
     .conta-cartao { padding: 1.25rem; margin-top: .5rem; }
 }
+
+/* ---------- Administração (listas e formulários) ---------- */
+
+.admin-topo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.admin-topo h1 { font-size: 2.25rem; margin: 0; }
+
+.admin-contagem { color: #5b646a; margin: .25rem 0 0; }
+
+.admin-busca {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    max-width: 36rem;
+    margin-bottom: 1.25rem;
+}
+
+.admin-busca .form-control { flex: 1 1 14rem; }
+
+.tabela-admin {
+    background: #fff;
+    border: 1px solid var(--fz-linha);
+    border-top: 4px solid var(--fz-primaria);
+}
+
+.tabela-admin thead th {
+    font-family: "Barlow Semi Condensed", "Barlow", sans-serif;
+    font-weight: 700;
+    background: #eef3f4;
+    white-space: nowrap;
+}
+
+.link-ordenar { color: inherit; text-decoration: none; }
+.link-ordenar:hover { color: var(--fz-primaria); text-decoration: underline; }
+th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
+
+.coluna-icone { width: 3rem; text-align: center; font-size: 1.25rem; color: var(--fz-primaria); }
+
+.texto-apoio { color: #5b646a; font-size: .9rem; font-weight: 400; }
+
+.linha-inativa td { color: #7a8288; }
+.linha-inativa .coluna-icone { color: #9aa1a6; }
+
+.badge-ativo   { background: #e3f3e7; color: #22703a; font-weight: 600; }
+.badge-inativo { background: #eceff1; color: #4a5258; font-weight: 600; }
+
+.acoes-linha {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: .35rem;
+}
+
+.acoes-linha form { margin: 0; }
+
+.voltar {
+    display: inline-block;
+    margin-bottom: .75rem;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.pagination {
+    --bs-pagination-color: var(--fz-primaria);
+    --bs-pagination-active-bg: var(--fz-primaria);
+    --bs-pagination-active-border-color: var(--fz-primaria);
+}
+
+.admin-busca-larga { max-width: 46rem; }
+.admin-busca .filtro-nivel { flex: 0 1 12rem; }
+
+.badge-nivel-cidadao { background: #eceff1; color: #4a5258; font-weight: 600; }
+.badge-nivel-agente  { background: #e4eefb; color: #1a55a8; font-weight: 600; }
+.badge-nivel-admin   { background: #fff0e0; color: #9a4700; font-weight: 600; }
+
+.dados-fixos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 2rem;
+    margin: 0;
+    padding: .75rem 1rem;
+    background: var(--fz-papel);
+    border: 1px solid var(--fz-linha);
+    border-radius: 6px;
+}
+
+.dados-fixos dt { font-size: .85rem; font-weight: 600; color: #5b646a; }
+.dados-fixos dd { margin: 0; }
+
+.titulo-secao {
+    font-size: 1.25rem;
+    margin: .75rem 0 0;
+    padding-top: 1rem;
+    border-top: 1px solid var(--fz-linha);
+}

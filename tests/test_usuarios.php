@@ -83,3 +83,85 @@ teste('autenticar_conta_inativa', iguais('Esta conta está desativada. Procure a
     && $r['usuario'] === null);
 
 teste('autenticar_admin_inicial', iguais('admin', autenticar($conn, 'admin@fiscaliza.ai', 'Admin@123')['usuario']['nivel'] ?? null));
+
+// ---- Etapa 3, Tarefa 1: sessão sincronizada, duplicados e senha em caracteres ----
+
+$bia = validar_cadastro(array_merge($validos, ['nome' => 'Bia', 'email' => 'bia@exemplo.com', 'cpf' => '10000000019']))['limpos'];
+$id_bia = criar_usuario($conn, $bia, 'segura123');
+teste('criar_usuario_duplicado_sem_excecao', $id_bia > 0 && (function () use ($conn, $bia): bool {
+    try {
+        return iguais(0, criar_usuario($conn, $bia, 'segura123'));
+    } catch (Throwable $erro) {
+        return iguais('sem exceção', get_class($erro));
+    }
+})());
+
+$_SESSION = ['usuario' => ['id' => $id_bia, 'nome' => 'Bia', 'nivel' => 'cidadao']];
+mysqli_query($conn, "UPDATE usuarios SET nivel = 'agente', nome = 'Beatriz' WHERE id = $id_bia");
+$sinc = sincronizar_sessao($conn);
+teste('sincronizar_sessao_atualiza_nivel', iguais('agente', $sinc['nivel'] ?? null)
+    && iguais('agente', usuario_logado()['nivel'] ?? null)
+    && iguais('Beatriz', usuario_logado()['nome'] ?? null));
+
+mysqli_query($conn, "UPDATE usuarios SET ativo = 0 WHERE id = $id_bia");
+teste('sincronizar_sessao_inativo_desloga', iguais(null, sincronizar_sessao($conn)) && iguais(null, usuario_logado()));
+$_SESSION = [];
+
+$msg_senha_t1 = 'A senha precisa ter pelo menos 8 caracteres, com letras e números.';
+teste('senha_conta_caracteres',
+    !isset(erros_com($validos, ['senha' => 'çãõéáíó1', 'confirmacao' => 'çãõéáíó1'])['senha'])
+    && iguais($msg_senha_t1, erros_com($validos, ['senha' => 'çãõ1', 'confirmacao' => 'çãõ1'])['senha'] ?? null));
+
+// ---- Etapa 3, Tarefa 4: administração de usuários ----
+require_once __DIR__ . '/../includes/listagem.php';
+
+teste('rotulo_nivel_conhecido', iguais('Agente', rotulo_nivel('agente'))
+    && iguais('Administrador', rotulo_nivel('admin')) && iguais('Cidadão', rotulo_nivel('cidadao')));
+
+teste('mascarar_cpf', iguais('***.982.247-**', mascarar_cpf('52998224725')));
+
+$atual_caio = ['nivel' => 'cidadao', 'ativo' => 1];
+$edicao = ['nome' => ' Caio ', 'sobrenome' => 'Lima', 'nivel' => 'agente', 'ativo' => '1', 'senha' => '', 'confirmacao' => ''];
+
+$r = validar_edicao_usuario($edicao, false, $atual_caio);
+teste('validar_edicao_ok', iguais([], $r['erros'])
+    && iguais(['nome' => 'Caio', 'sobrenome' => 'Lima', 'nivel' => 'agente', 'ativo' => 1], $r['limpos']));
+
+teste('validar_edicao_nivel_invalido', iguais('Escolha um nível válido.',
+    validar_edicao_usuario(array_merge($edicao, ['nivel' => 'root']), false, $atual_caio)['erros']['nivel'] ?? null));
+
+teste('validar_edicao_senha_opcional',
+    !isset(validar_edicao_usuario($edicao, false, $atual_caio)['erros']['senha'])
+    && iguais($msg_senha, validar_edicao_usuario(array_merge($edicao, ['senha' => 'fraca', 'confirmacao' => 'fraca']), false, $atual_caio)['erros']['senha'] ?? null)
+    && iguais('As senhas não conferem.', validar_edicao_usuario(array_merge($edicao, ['senha' => 'nova12345', 'confirmacao' => 'outra123']), false, $atual_caio)['erros']['confirmacao'] ?? null));
+
+$msg_propria = 'Você não pode alterar o seu próprio nível nem desativar a sua conta.';
+$atual_admin = ['nivel' => 'admin', 'ativo' => 1];
+$mesmo = array_merge($edicao, ['nivel' => 'admin', 'ativo' => '1']);
+teste('admin_nao_altera_propria_conta',
+    iguais($msg_propria, validar_edicao_usuario(array_merge($mesmo, ['nivel' => 'agente']), true, $atual_admin)['erros']['nivel'] ?? null)
+    && iguais($msg_propria, validar_edicao_usuario(array_merge($mesmo, ['ativo' => '0']), true, $atual_admin)['erros']['nivel'] ?? null)
+    && iguais([], validar_edicao_usuario($mesmo, true, $atual_admin)['erros']));
+
+$caio = validar_cadastro(array_merge($validos, ['nome' => 'Caio', 'email' => 'caio@exemplo.com', 'cpf' => '10000791989']))['limpos'];
+$id_caio = criar_usuario($conn, $caio, 'antiga123');
+atualizar_usuario($conn, $id_caio, ['nome' => 'Caio', 'sobrenome' => 'Lima', 'nivel' => 'agente', 'ativo' => 1], 'nova12345');
+teste('atualizar_usuario_nova_senha',
+    iguais('agente', autenticar($conn, 'caio@exemplo.com', 'nova12345')['usuario']['nivel'] ?? null)
+    && autenticar($conn, 'caio@exemplo.com', 'antiga123')['usuario'] === null
+    && iguais('Lima', buscar_usuario($conn, $id_caio)['sobrenome'] ?? null));
+
+atualizar_usuario($conn, $id_caio, ['nome' => 'Caio', 'sobrenome' => 'Lima', 'nivel' => 'agente', 'ativo' => 0], null);
+teste('atualizar_usuario_sem_senha_mantem', iguais(0, (int) buscar_usuario($conn, $id_caio)['ativo'])
+    && iguais('Esta conta está desativada. Procure a administração.', autenticar($conn, 'caio@exemplo.com', 'nova12345')['erro']));
+
+$ordem_u = ordenacao(['nome' => 'u.nome'], 'nome', null, null);
+$admins = listar_usuarios($conn, '', 'admin', $ordem_u, paginacao(100, 100, 1));
+teste('listar_usuarios_filtro_nivel', iguais(['admin'], array_values(array_unique(array_column($admins, 'nivel'))))
+    && iguais(1, contar_usuarios($conn, '', 'admin'))
+    && iguais(4, contar_usuarios($conn, '', null))
+    && iguais(1, contar_usuarios($conn, 'CAIO@', null))
+    && array_key_exists('total_denuncias', $admins[0]));
+
+teste('buscar_usuario_sem_hash', !array_key_exists('senha_hash', buscar_usuario($conn, $id_caio))
+    && iguais(null, buscar_usuario($conn, 999999)));

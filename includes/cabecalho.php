@@ -5,8 +5,8 @@
 require_once __DIR__ . '/seguranca.php';
 iniciar_sessao();
 
-$usuario = usuario_logado();
-$nivel = $usuario['nivel'] ?? null;
+$usuario_menu = usuario_logado();
+$nivel_menu = $usuario_menu['nivel'] ?? null;
 $pagina_atual = $_SERVER['SCRIPT_NAME'] ?? '';
 ?>
 <!doctype html>
@@ -36,15 +36,15 @@ $pagina_atual = $_SERVER['SCRIPT_NAME'] ?? '';
             <ul class="navbar-nav me-auto">
                 <?= link_menu('/fiscaliza/index.php', 'house', 'Início', $pagina_atual) ?>
                 <?= link_menu('/fiscaliza/denuncias/index.php', 'geo-alt', 'Denúncias', $pagina_atual) ?>
-                <?php if ($nivel === 'cidadao'): ?>
+                <?php if ($nivel_menu === 'cidadao'): ?>
                     <?= link_menu('/fiscaliza/denuncias/nova.php', 'plus-circle', 'Nova denúncia', $pagina_atual) ?>
                     <?= link_menu('/fiscaliza/denuncias/minhas.php', 'list-check', 'Minhas denúncias', $pagina_atual) ?>
                 <?php endif; ?>
-                <?php if ($nivel === 'agente' || $nivel === 'admin'): ?>
+                <?php if ($nivel_menu === 'agente' || $nivel_menu === 'admin'): ?>
                     <?= link_menu('/fiscaliza/agente/moderacao.php', 'shield-check', 'Moderação', $pagina_atual) ?>
                     <?= link_menu('/fiscaliza/relatorios/index.php', 'bar-chart', 'Relatórios', $pagina_atual) ?>
                 <?php endif; ?>
-                <?php if ($nivel === 'admin'): ?>
+                <?php if ($nivel_menu === 'admin'): ?>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-gear" aria-hidden="true"></i> Administração
@@ -58,9 +58,9 @@ $pagina_atual = $_SERVER['SCRIPT_NAME'] ?? '';
                 <?php endif; ?>
             </ul>
             <ul class="navbar-nav">
-                <?php if ($usuario): ?>
+                <?php if ($usuario_menu): ?>
                     <li class="nav-item"><span class="navbar-text me-lg-3">
-                        <i class="bi bi-person-circle" aria-hidden="true"></i> <?= e($usuario['nome']) ?>
+                        <i class="bi bi-person-circle" aria-hidden="true"></i> <?= e($usuario_menu['nome']) ?>
                     </span></li>
                     <li class="nav-item">
                         <form method="post" action="/fiscaliza/auth/logout.php" class="m-0">

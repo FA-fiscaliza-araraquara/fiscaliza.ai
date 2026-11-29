@@ -87,6 +87,13 @@ function post_texto(string $campo): string
     return is_string($valor) ? $valor : '';
 }
 
+/** Lê um parâmetro de texto da URL; qualquer coisa que não seja string vira ''. */
+function get_texto(string $campo): string
+{
+    $valor = $_GET[$campo] ?? '';
+    return is_string($valor) ? $valor : '';
+}
+
 /** Classe e mensagem de erro do Bootstrap para um campo de formulário. */
 function classe_erro(array $erros, string $campo): string
 {

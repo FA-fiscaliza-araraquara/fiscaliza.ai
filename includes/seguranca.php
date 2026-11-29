@@ -3,6 +3,7 @@
 // usuário logado e controle de acesso por nível.
 
 require_once __DIR__ . '/funcoes.php';
+require_once __DIR__ . '/../config/conexao.php';
 
 function iniciar_sessao(): void
 {
@@ -58,7 +59,10 @@ function csrf_validar(mixed $token): bool
 /** Registra o login na sessão. $usuario precisa ter id, nome e nivel. */
 function login_usuario(array $usuario): void
 {
-    session_regenerate_id(true);
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_regenerate_id(true);
+    }
+    unset($_SESSION['csrf']); // token novo a cada login
     $_SESSION['usuario'] = [
         'id'    => (int) $usuario['id'],
         'nome'  => $usuario['nome'],
@@ -77,10 +81,38 @@ function nivel_permitido(?array $usuario, array $niveis): bool
     return $usuario !== null && in_array($usuario['nivel'] ?? null, $niveis, true);
 }
 
+/**
+ * Relê no banco o usuário da sessão: atualiza nome e nível e, se a conta foi
+ * desativada (ou não existe mais), encerra a sessão. Retorna o usuário ou null.
+ */
+function sincronizar_sessao(mysqli $conn): ?array
+{
+    $usuario = usuario_logado();
+    if ($usuario === null) {
+        return null;
+    }
+    $stmt = mysqli_prepare($conn, 'SELECT nome, nivel, ativo FROM usuarios WHERE id = ?');
+    mysqli_stmt_bind_param($stmt, 'i', $usuario['id']);
+    mysqli_stmt_execute($stmt);
+    $linha = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+
+    if ($linha === null || (int) $linha['ativo'] !== 1) {
+        unset($_SESSION['usuario'], $_SESSION['csrf']);
+        return null;
+    }
+    $_SESSION['usuario']['nome'] = $linha['nome'];
+    $_SESSION['usuario']['nivel'] = $linha['nivel'];
+    return $_SESSION['usuario'];
+}
+
 function exigir_login(): void
 {
     if (usuario_logado() === null) {
         flash_definir('warning', 'Faça login para continuar.');
+        redirecionar('/fiscaliza/auth/login.php');
+    }
+    if (sincronizar_sessao(db_conectar()) === null) {
+        flash_definir('warning', 'Sua conta foi desativada. Procure a administração.');
         redirecionar('/fiscaliza/auth/login.php');
     }
 }
