@@ -147,10 +147,12 @@ function termo_like(string $busca): string
 function listar_categorias(mysqli $conn, string $busca, array $ordem, array $paginacao): array
 {
     $termo = termo_like($busca);
-    $stmt = mysqli_prepare($conn, "SELECT c.*, COUNT(d.id) AS total_denuncias
-        FROM categorias c LEFT JOIN denuncias d ON d.categoria_id = c.id
+    // A contagem vem de uma subconsulta: funciona também com ONLY_FULL_GROUP_BY.
+    $stmt = mysqli_prepare($conn, "SELECT c.*, COALESCE(d.total, 0) AS total_denuncias
+        FROM categorias c
+        LEFT JOIN (SELECT categoria_id, COUNT(*) AS total FROM denuncias GROUP BY categoria_id) d
+               ON d.categoria_id = c.id
         WHERE c.nome LIKE ?
-        GROUP BY c.id
         ORDER BY {$ordem['sql']}, c.id
         LIMIT ? OFFSET ?");
     mysqli_stmt_bind_param($stmt, 'sii', $termo, $paginacao['limite'], $paginacao['offset']);
@@ -170,10 +172,11 @@ function contar_categorias(mysqli $conn, string $busca): int
 function listar_bairros(mysqli $conn, string $busca, array $ordem, array $paginacao): array
 {
     $termo = termo_like($busca);
-    $stmt = mysqli_prepare($conn, "SELECT b.*, COUNT(d.id) AS total_denuncias
-        FROM bairros b LEFT JOIN denuncias d ON d.bairro_id = b.id
+    $stmt = mysqli_prepare($conn, "SELECT b.*, COALESCE(d.total, 0) AS total_denuncias
+        FROM bairros b
+        LEFT JOIN (SELECT bairro_id, COUNT(*) AS total FROM denuncias GROUP BY bairro_id) d
+               ON d.bairro_id = b.id
         WHERE b.nome LIKE ? OR b.regiao LIKE ?
-        GROUP BY b.id
         ORDER BY {$ordem['sql']}, b.id
         LIMIT ? OFFSET ?");
     mysqli_stmt_bind_param($stmt, 'ssii', $termo, $termo, $paginacao['limite'], $paginacao['offset']);

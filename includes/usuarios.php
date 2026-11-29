@@ -246,11 +246,13 @@ function filtro_usuarios(string $busca, ?string $nivel): array
 function listar_usuarios(mysqli $conn, string $busca, ?string $nivel, array $ordem, array $paginacao): array
 {
     [$where, $tipos, $valores] = filtro_usuarios($busca, $nivel);
+    // A contagem vem de uma subconsulta: funciona também com ONLY_FULL_GROUP_BY.
     $stmt = mysqli_prepare($conn, "SELECT u.id, u.nome, u.sobrenome, u.cpf, u.email, u.nivel, u.ativo, u.criado_em,
-            COUNT(d.id) AS total_denuncias
-        FROM usuarios u LEFT JOIN denuncias d ON d.autor_id = u.id
+            COALESCE(d.total, 0) AS total_denuncias
+        FROM usuarios u
+        LEFT JOIN (SELECT autor_id, COUNT(*) AS total FROM denuncias GROUP BY autor_id) d
+               ON d.autor_id = u.id
         WHERE $where
-        GROUP BY u.id
         ORDER BY {$ordem['sql']}, u.id
         LIMIT ? OFFSET ?");
     $valores[] = $paginacao['limite'];
