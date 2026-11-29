@@ -61,7 +61,7 @@ function validar_cadastro(array $dados): array
         $erros['data_nascimento'] = 'Você precisa ter pelo menos 16 anos para se cadastrar.';
     }
 
-    if (strlen($senha) < 8 || !preg_match('/\p{L}/u', $senha) || !preg_match('/\d/', $senha)) {
+    if (mb_strlen($senha) < 8 || !preg_match('/\p{L}/u', $senha) || !preg_match('/\d/', $senha)) {
         $erros['senha'] = 'A senha precisa ter pelo menos 8 caracteres, com letras e números.';
     }
 
@@ -90,7 +90,11 @@ function cpf_existe(mysqli $conn, string $cpf): bool
     return mysqli_fetch_row(mysqli_stmt_get_result($stmt)) !== null;
 }
 
-/** Grava um novo usuário a partir dos dados limpos de validar_cadastro(). Retorna o id. */
+/**
+ * Grava um novo usuário a partir dos dados limpos de validar_cadastro().
+ * Retorna o id, ou 0 se o e-mail ou o CPF já existirem (inclusive quando dois
+ * cadastros iguais chegam ao mesmo tempo e o banco recusa o segundo).
+ */
 function criar_usuario(mysqli $conn, array $limpos, string $senha, string $nivel = 'cidadao'): int
 {
     $hash = gerar_hash_senha($limpos['email'], $senha);
@@ -99,7 +103,14 @@ function criar_usuario(mysqli $conn, array $limpos, string $senha, string $nivel
         VALUES (?, ?, ?, ?, ?, ?, ?)');
     mysqli_stmt_bind_param($stmt, 'sssssss', $limpos['nome'], $limpos['sobrenome'], $limpos['cpf'],
         $limpos['email'], $limpos['data_nascimento'], $hash, $nivel);
-    mysqli_stmt_execute($stmt);
+    try {
+        mysqli_stmt_execute($stmt);
+    } catch (mysqli_sql_exception $erro) {
+        if ($erro->getCode() === 1062) { // chave única duplicada
+            return 0;
+        }
+        throw $erro;
+    }
     return (int) mysqli_insert_id($conn);
 }
 

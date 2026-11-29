@@ -38,6 +38,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$erros) {
         $id = criar_usuario($conn, $limpos, $dados['senha']);
+        if ($id === 0) {
+            $erros['email'] = 'Este e-mail já está cadastrado.';
+        }
+    }
+
+    if (!$erros) {
         login_usuario(['id' => $id, 'nome' => $limpos['nome'], 'nivel' => 'cidadao']);
         flash_definir('success', 'Conta criada! Bem-vindo(a), ' . $limpos['nome'] . '.');
         redirecionar('/fiscaliza/index.php');

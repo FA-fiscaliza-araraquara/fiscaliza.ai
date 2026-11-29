@@ -83,3 +83,31 @@ teste('autenticar_conta_inativa', iguais('Esta conta está desativada. Procure a
     && $r['usuario'] === null);
 
 teste('autenticar_admin_inicial', iguais('admin', autenticar($conn, 'admin@fiscaliza.ai', 'Admin@123')['usuario']['nivel'] ?? null));
+
+// ---- Etapa 3, Tarefa 1: sessão sincronizada, duplicados e senha em caracteres ----
+
+$bia = validar_cadastro(array_merge($validos, ['nome' => 'Bia', 'email' => 'bia@exemplo.com', 'cpf' => '10000000019']))['limpos'];
+$id_bia = criar_usuario($conn, $bia, 'segura123');
+teste('criar_usuario_duplicado_sem_excecao', $id_bia > 0 && (function () use ($conn, $bia): bool {
+    try {
+        return iguais(0, criar_usuario($conn, $bia, 'segura123'));
+    } catch (Throwable $erro) {
+        return iguais('sem exceção', get_class($erro));
+    }
+})());
+
+$_SESSION = ['usuario' => ['id' => $id_bia, 'nome' => 'Bia', 'nivel' => 'cidadao']];
+mysqli_query($conn, "UPDATE usuarios SET nivel = 'agente', nome = 'Beatriz' WHERE id = $id_bia");
+$sinc = sincronizar_sessao($conn);
+teste('sincronizar_sessao_atualiza_nivel', iguais('agente', $sinc['nivel'] ?? null)
+    && iguais('agente', usuario_logado()['nivel'] ?? null)
+    && iguais('Beatriz', usuario_logado()['nome'] ?? null));
+
+mysqli_query($conn, "UPDATE usuarios SET ativo = 0 WHERE id = $id_bia");
+teste('sincronizar_sessao_inativo_desloga', iguais(null, sincronizar_sessao($conn)) && iguais(null, usuario_logado()));
+$_SESSION = [];
+
+$msg_senha_t1 = 'A senha precisa ter pelo menos 8 caracteres, com letras e números.';
+teste('senha_conta_caracteres',
+    !isset(erros_com($validos, ['senha' => 'çãõéáíó1', 'confirmacao' => 'çãõéáíó1'])['senha'])
+    && iguais($msg_senha_t1, erros_com($validos, ['senha' => 'çãõ1', 'confirmacao' => 'çãõ1'])['senha'] ?? null));
