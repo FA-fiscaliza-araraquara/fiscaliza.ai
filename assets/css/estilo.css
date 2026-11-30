@@ -412,3 +412,33 @@ th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
     padding-top: 1rem;
     border-top: 1px solid var(--fz-linha);
 }
+
+/* ---------- Denúncias: formulário e "Minhas denúncias" ---------- */
+
+.cartao-denuncia-form { max-width: 46rem; }
+
+.previa-fotos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: .5rem;
+}
+
+.previa-fotos img {
+    width: 5.5rem;
+    height: 5.5rem;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--fz-linha);
+}
+
+.aviso-fotos {
+    color: #9b1c13;
+    font-weight: 600;
+    margin-top: .35rem;
+}
+
+.aviso-fotos:empty { display: none; }
+
+.link-titulo { font-weight: 600; text-decoration: none; }
+.link-titulo:hover { text-decoration: underline; }
