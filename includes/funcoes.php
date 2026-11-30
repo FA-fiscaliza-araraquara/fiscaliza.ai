@@ -16,6 +16,20 @@ function limpar_texto(?string $texto): string
     return trim($texto);
 }
 
+/**
+ * Como limpar_texto, mas para textos longos: mantém as quebras de linha
+ * (no máximo uma linha em branco seguida) e junta espaços repetidos.
+ */
+function limpar_texto_longo(?string $texto): string
+{
+    $texto = strip_tags($texto ?? '');
+    $texto = str_replace(["\r\n", "\r"], "\n", $texto);
+    $texto = preg_replace('/[^\S\n]+/u', ' ', $texto);   // espaços e tabs viram um espaço
+    $texto = preg_replace('/ *\n */u', "\n", $texto);     // sem espaços nas pontas das linhas
+    $texto = preg_replace('/\n{3,}/u', "\n\n", $texto);
+    return trim($texto);
+}
+
 function somente_digitos(?string $texto): string
 {
     return preg_replace('/\D/', '', $texto ?? '');
