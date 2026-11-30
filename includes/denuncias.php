@@ -26,6 +26,12 @@ function rotulo_status(string $status): string
     return $rotulos[$status] ?? $status;
 }
 
+function rotulo_prioridade(string $prioridade): string
+{
+    $rotulos = ['baixa' => 'Baixa', 'media' => 'Média', 'alta' => 'Alta', 'urgente' => 'Urgente'];
+    return $rotulos[$prioridade] ?? $prioridade;
+}
+
 /** Quantidade de denúncias públicas por status, mais o total. */
 function estatisticas_publicas(mysqli $conn): array
 {

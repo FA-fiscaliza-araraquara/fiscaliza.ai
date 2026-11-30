@@ -159,3 +159,5 @@ teste('listar_do_autor_so_dele', iguais(2, count($minhas))
 
 mysqli_query($conn, "DELETE FROM denuncias WHERE autor_id IN ($id_autor, " . ($id_autor + 1) . ")");
 mysqli_query($conn, "DELETE FROM usuarios WHERE email IN ('autor@teste.com', 'outro@teste.com', 'agente@teste.com')");
+
+teste('rotulo_prioridade', iguais('Média', rotulo_prioridade('media')) && iguais('Urgente', rotulo_prioridade('urgente')) && iguais('Baixa', rotulo_prioridade('baixa')));
