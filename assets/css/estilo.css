@@ -412,3 +412,163 @@ th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
     padding-top: 1rem;
     border-top: 1px solid var(--fz-linha);
 }
+
+/* ---------- Denúncias: formulário e "Minhas denúncias" ---------- */
+
+.cartao-denuncia-form { max-width: 46rem; }
+
+.previa-fotos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: .5rem;
+}
+
+.previa-fotos img {
+    width: 5.5rem;
+    height: 5.5rem;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--fz-linha);
+}
+
+.aviso-fotos {
+    color: #9b1c13;
+    font-weight: 600;
+    margin-top: .35rem;
+}
+
+.aviso-fotos:empty { display: none; }
+
+.link-titulo { font-weight: 600; text-decoration: none; }
+.link-titulo:hover { text-decoration: underline; }
+
+/* ---------- Denúncias: lista pública ---------- */
+
+.filtros-denuncias {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: .75rem 1rem;
+    align-items: end;
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+    background: #fff;
+    border: 1px solid var(--fz-linha);
+    border-radius: 6px;
+}
+
+.filtros-denuncias .form-label { font-weight: 600; font-size: .9rem; margin-bottom: .25rem; }
+.filtros-botoes { display: flex; gap: .25rem; }
+
+.cartao-capa {
+    width: 100%;
+    height: 10rem;
+    object-fit: cover;
+    border-radius: 5px 5px 0 0;
+}
+
+/* ---------- Denúncias: página da denúncia ---------- */
+
+.denuncia-topo { margin-bottom: 1.25rem; }
+.denuncia-topo h1 { font-size: clamp(1.75rem, 3.5vw, 2.5rem); margin-bottom: .5rem; }
+
+.denuncia-selos { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+
+.selo-prioridade {
+    display: inline-block;
+    padding: .2rem .6rem;
+    border-radius: 4px;
+    font-size: .85rem;
+    font-weight: 600;
+    border: 1px solid currentColor;
+}
+
+.selo-prioridade-baixa   { color: #4a5258; }
+.selo-prioridade-media   { color: #1a55a8; }
+.selo-prioridade-alta    { color: #9a4700; }
+.selo-prioridade-urgente { color: #fff; background: #b3261e; border-color: #b3261e; }
+
+.denuncia-acoes { display: flex; gap: .5rem; margin-top: .75rem; }
+.denuncia-acoes form { margin: 0; }
+
+.titulo-bloco { font-size: 1.35rem; margin: 0 0 .75rem; }
+
+.denuncia-descricao {
+    font-size: 1.1rem;
+    line-height: 1.6;
+    max-width: 65ch;
+    margin-bottom: 2rem;
+}
+
+.galeria {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: 1rem;
+}
+
+.galeria-item { margin: 0; }
+
+.galeria-miniatura {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 1px solid var(--fz-linha);
+    border-radius: 6px;
+    overflow: hidden;
+    background: #fff;
+    cursor: zoom-in;
+}
+
+.galeria-miniatura img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.galeria-item figcaption { font-size: .9rem; color: #5b646a; margin-top: .35rem; }
+
+.foto-gerenciar { margin-top: .4rem; font-size: .9rem; }
+.foto-gerenciar summary { cursor: pointer; color: var(--fz-primaria); font-weight: 600; }
+.foto-gerenciar form { margin-top: .5rem; }
+.foto-gerenciar .form-label { font-size: .85rem; margin-bottom: .15rem; }
+
+.adicionar-fotos {
+    margin-top: 1.25rem;
+    padding: 1rem;
+    background: #fff;
+    border: 1px dashed var(--fz-primaria);
+    border-radius: 6px;
+}
+
+.adicionar-fotos .form-label { font-weight: 600; }
+
+.denuncia-dados {
+    background: #fff;
+    border: 1px solid var(--fz-linha);
+    border-top: 4px solid var(--fz-primaria);
+    border-radius: 6px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.denuncia-dados div + div { margin-top: .75rem; }
+.denuncia-dados dt { font-size: .85rem; font-weight: 600; color: #5b646a; }
+.denuncia-dados dd { margin: 0; }
+
+.linha-tempo {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 1.25rem;
+    border-left: 3px solid var(--fz-linha);
+}
+
+.linha-tempo li { position: relative; padding-bottom: 1.25rem; }
+
+.linha-tempo li::before {
+    content: "";
+    position: absolute;
+    left: calc(-1.25rem - 8px);
+    top: .3rem;
+    width: 13px;
+    height: 13px;
+    background: var(--fz-laranja);
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.linha-tempo time { display: block; font-size: .85rem; color: #5b646a; margin-top: .25rem; }
+.linha-tempo p { margin: .35rem 0 0; }

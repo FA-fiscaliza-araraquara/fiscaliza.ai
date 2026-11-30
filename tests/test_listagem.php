@@ -32,3 +32,10 @@ teste('link_ordenar_escapa', !str_contains($th, '<script>')
     && str_contains($th, 'aria-sort="ascending"')
     && !str_contains($th, 'pagina='));          // ao reordenar, volta para a página 1
 $_GET = [];
+
+$c2 = ['nome' => 'nome', 'data' => 'publicado_em'];
+teste('ordenacao_dir_padrao',
+    iguais('nome DESC', ordenacao($c2, 'nome', null, null, 'desc')['sql'])
+    && iguais('nome ASC', ordenacao($c2, 'nome', 'nome', 'asc', 'desc')['sql'])
+    && iguais('nome DESC', ordenacao($c2, 'nome', 'xyz', 'qualquer', 'desc')['sql'])
+    && iguais('publicado_em ASC', ordenacao($c2, 'nome', 'data', null, 'desc')['sql']));

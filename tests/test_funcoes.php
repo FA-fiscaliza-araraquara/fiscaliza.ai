@@ -26,3 +26,7 @@ teste('flash_ida_e_volta', iguais([['tipo' => 'success', 'mensagem' => 'Salvo']]
 $_GET = ['busca' => 'vila', 'lista' => ['x']];
 teste('get_texto', iguais('vila', get_texto('busca')) && iguais('', get_texto('lista')) && iguais('', get_texto('nada')));
 $_GET = [];
+
+teste('formatar_data_invalida', iguais('', formatar_data('abc'))
+    && iguais('', formatar_data('0000-00-00'))
+    && iguais('', formatar_data('0000-00-00 00:00:00', true)));

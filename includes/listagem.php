@@ -6,12 +6,19 @@ require_once __DIR__ . '/funcoes.php';
 
 /**
  * $colunas: [chave da URL => expressão SQL], por exemplo ['nome' => 'u.nome'].
+ * $dir_padrao: direção usada na coluna padrão quando nenhuma direção válida foi pedida.
  * Retorna ['chave' => ..., 'sql' => 'u.nome ASC', 'dir' => 'asc'|'desc'].
  */
-function ordenacao(array $colunas, string $padrao, mixed $pedida, mixed $direcao): array
+function ordenacao(array $colunas, string $padrao, mixed $pedida, mixed $direcao, string $dir_padrao = 'asc'): array
 {
     $chave = (is_string($pedida) && isset($colunas[$pedida])) ? $pedida : $padrao;
-    $dir = ($direcao === 'desc' && $chave === $pedida) ? 'desc' : 'asc';
+    if ($chave === $pedida && ($direcao === 'asc' || $direcao === 'desc')) {
+        $dir = $direcao;
+    } elseif ($chave === $padrao) {
+        $dir = $dir_padrao === 'desc' ? 'desc' : 'asc';
+    } else {
+        $dir = 'asc';
+    }
     return ['chave' => $chave, 'sql' => $colunas[$chave] . ' ' . strtoupper($dir), 'dir' => $dir];
 }
 

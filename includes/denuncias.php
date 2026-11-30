@@ -2,9 +2,17 @@
 // Consultas e auxiliares de denúncias.
 
 require_once __DIR__ . '/../config/conexao.php';
+require_once __DIR__ . '/cadastros.php';
+require_once __DIR__ . '/seguranca.php';
 
 /** Status que aparecem publicamente (denúncias aprovadas por um agente). */
 const STATUS_PUBLICOS = ['aberta', 'em_andamento', 'resolvida'];
+
+/** Lista dos status públicos para usar em "status IN (...)" (valores fixos do código, não do usuário). */
+function sql_status_publicos(): string
+{
+    return "'" . implode("', '", STATUS_PUBLICOS) . "'";
+}
 
 function rotulo_status(string $status): string
 {
@@ -18,12 +26,18 @@ function rotulo_status(string $status): string
     return $rotulos[$status] ?? $status;
 }
 
+function rotulo_prioridade(string $prioridade): string
+{
+    $rotulos = ['baixa' => 'Baixa', 'media' => 'Média', 'alta' => 'Alta', 'urgente' => 'Urgente'];
+    return $rotulos[$prioridade] ?? $prioridade;
+}
+
 /** Quantidade de denúncias públicas por status, mais o total. */
 function estatisticas_publicas(mysqli $conn): array
 {
-    $numeros = ['aberta' => 0, 'em_andamento' => 0, 'resolvida' => 0];
-    $resultado = mysqli_query($conn, "SELECT status, COUNT(*) AS qtd FROM denuncias
-        WHERE status IN ('aberta', 'em_andamento', 'resolvida') GROUP BY status");
+    $numeros = array_fill_keys(STATUS_PUBLICOS, 0);
+    $resultado = mysqli_query($conn, 'SELECT status, COUNT(*) AS qtd FROM denuncias
+        WHERE status IN (' . sql_status_publicos() . ') GROUP BY status');
     while ($linha = mysqli_fetch_assoc($resultado)) {
         $numeros[$linha['status']] = (int) $linha['qtd'];
     }
@@ -39,10 +53,267 @@ function ultimas_denuncias_publicadas(mysqli $conn, int $limite): array
         FROM denuncias d
         JOIN categorias c ON c.id = d.categoria_id
         JOIN bairros b ON b.id = d.bairro_id
-        WHERE d.status IN ('aberta', 'em_andamento', 'resolvida')
+        WHERE d.status IN (" . sql_status_publicos() . ")
         ORDER BY d.publicado_em DESC, d.id DESC
         LIMIT ?");
     mysqli_stmt_bind_param($stmt, 'i', $limite);
     mysqli_stmt_execute($stmt);
     return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+}
+
+// ---------------------------------------------------------------------------
+// Etapa 4: registro, edição, permissões e listas
+// ---------------------------------------------------------------------------
+
+/** [id => nome] das categorias ou bairros ativos, mais $incluir_id (o atual, na edição). */
+function opcoes_ativas(mysqli $conn, string $tabela, int $incluir_id = 0): array
+{
+    conferir_tabela($tabela);
+    $stmt = mysqli_prepare($conn, "SELECT id, nome FROM $tabela WHERE ativo = 1 OR id = ? ORDER BY nome");
+    mysqli_stmt_bind_param($stmt, 'i', $incluir_id);
+    mysqli_stmt_execute($stmt);
+    $opcoes = [];
+    foreach (mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC) as $linha) {
+        $opcoes[(int) $linha['id']] = $linha['nome'];
+    }
+    return $opcoes;
+}
+
+/**
+ * Valida os campos da denúncia. $atual é a denúncia em edição: a categoria e o
+ * bairro dela continuam valendo mesmo se tiverem sido desativados depois.
+ */
+function validar_denuncia(mysqli $conn, array $dados, ?array $atual = null): array
+{
+    $referencia = limpar_texto($dados['ponto_referencia'] ?? '');
+    $limpos = [
+        'titulo'           => limpar_texto($dados['titulo'] ?? ''),
+        'descricao'        => limpar_texto_longo($dados['descricao'] ?? ''),
+        'endereco'         => limpar_texto($dados['endereco'] ?? ''),
+        'ponto_referencia' => $referencia === '' ? null : $referencia,
+        'categoria_id'     => (int) somente_digitos((string) ($dados['categoria_id'] ?? '')),
+        'bairro_id'        => (int) somente_digitos((string) ($dados['bairro_id'] ?? '')),
+    ];
+    if (!ctype_digit((string) ($dados['categoria_id'] ?? ''))) {
+        $limpos['categoria_id'] = 0;
+    }
+    if (!ctype_digit((string) ($dados['bairro_id'] ?? ''))) {
+        $limpos['bairro_id'] = 0;
+    }
+    $erros = [];
+
+    $tamanho = mb_strlen($limpos['titulo']);
+    if ($tamanho < 5 || $tamanho > 120) {
+        $erros['titulo'] = 'Informe um título (5 a 120 caracteres).';
+    }
+    $tamanho = mb_strlen($limpos['descricao']);
+    if ($tamanho < 20 || $tamanho > 2000) {
+        $erros['descricao'] = 'Descreva o problema (20 a 2000 caracteres).';
+    }
+    $tamanho = mb_strlen($limpos['endereco']);
+    if ($tamanho < 5 || $tamanho > 200) {
+        $erros['endereco'] = 'Informe o endereço (5 a 200 caracteres).';
+    }
+    if ($referencia !== '' && mb_strlen($referencia) > 200) {
+        $erros['ponto_referencia'] = 'O ponto de referência pode ter no máximo 200 caracteres.';
+    }
+    if (!isset(opcoes_ativas($conn, 'categorias', (int) ($atual['categoria_id'] ?? 0))[$limpos['categoria_id']])) {
+        $erros['categoria_id'] = 'Escolha uma categoria.';
+    }
+    if (!isset(opcoes_ativas($conn, 'bairros', (int) ($atual['bairro_id'] ?? 0))[$limpos['bairro_id']])) {
+        $erros['bairro_id'] = 'Escolha um bairro.';
+    }
+    return ['erros' => $erros, 'limpos' => $limpos];
+}
+
+/**
+ * Grava a denúncia como pendente e o primeiro passo do histórico, SEM abrir
+ * transação (quem chama decide). Retorna o id.
+ */
+function inserir_denuncia(mysqli $conn, array $limpos, int $autor_id): int
+{
+    $stmt = mysqli_prepare($conn, "INSERT INTO denuncias
+        (titulo, descricao, endereco, ponto_referencia, categoria_id, bairro_id, autor_id, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'pendente')");
+    mysqli_stmt_bind_param($stmt, 'ssssiii', $limpos['titulo'], $limpos['descricao'], $limpos['endereco'],
+        $limpos['ponto_referencia'], $limpos['categoria_id'], $limpos['bairro_id'], $autor_id);
+    mysqli_stmt_execute($stmt);
+    $id = (int) mysqli_insert_id($conn);
+
+    $stmt = mysqli_prepare($conn, "INSERT INTO historico (denuncia_id, usuario_id, status_anterior, status_novo, comentario)
+        VALUES (?, ?, NULL, 'pendente', 'Denúncia enviada.')");
+    mysqli_stmt_bind_param($stmt, 'ii', $id, $autor_id);
+    mysqli_stmt_execute($stmt);
+    return $id;
+}
+
+/** Grava a denúncia e o histórico numa transação: ou entram os dois, ou nenhum. */
+function criar_denuncia(mysqli $conn, array $limpos, int $autor_id): int
+{
+    mysqli_begin_transaction($conn);
+    try {
+        $id = inserir_denuncia($conn, $limpos, $autor_id);
+        mysqli_commit($conn);
+        return $id;
+    } catch (Throwable $erro) {
+        mysqli_rollback($conn);
+        throw $erro;
+    }
+}
+
+function atualizar_denuncia(mysqli $conn, int $id, array $limpos): void
+{
+    $stmt = mysqli_prepare($conn, 'UPDATE denuncias SET titulo = ?, descricao = ?, endereco = ?,
+        ponto_referencia = ?, categoria_id = ?, bairro_id = ? WHERE id = ?');
+    mysqli_stmt_bind_param($stmt, 'ssssiii', $limpos['titulo'], $limpos['descricao'], $limpos['endereco'],
+        $limpos['ponto_referencia'], $limpos['categoria_id'], $limpos['bairro_id'], $id);
+    mysqli_stmt_execute($stmt);
+}
+
+/** A denúncia com categoria, ícone, bairro, autor e agente; null se não existir. */
+function buscar_denuncia(mysqli $conn, int $id): ?array
+{
+    $stmt = mysqli_prepare($conn, "SELECT d.*, c.nome AS categoria, c.icone, b.nome AS bairro,
+            a.nome AS autor_nome, g.nome AS agente_nome
+        FROM denuncias d
+        JOIN categorias c ON c.id = d.categoria_id
+        JOIN bairros b ON b.id = d.bairro_id
+        JOIN usuarios a ON a.id = d.autor_id
+        LEFT JOIN usuarios g ON g.id = d.agente_id
+        WHERE d.id = ?");
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    mysqli_stmt_execute($stmt);
+    return mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+}
+
+function eh_autor(array $denuncia, ?array $usuario): bool
+{
+    return $usuario !== null && (int) $denuncia['autor_id'] === (int) $usuario['id'];
+}
+
+function eh_equipe(?array $usuario): bool
+{
+    return nivel_permitido($usuario, ['agente', 'admin']);
+}
+
+/** Publicadas: todos. Pendentes e rejeitadas: o autor, agentes e admins. */
+function pode_ver_denuncia(array $denuncia, ?array $usuario): bool
+{
+    return in_array($denuncia['status'], STATUS_PUBLICOS, true)
+        || eh_autor($denuncia, $usuario)
+        || eh_equipe($usuario);
+}
+
+/** Só o autor, e só enquanto a denúncia está pendente. */
+function pode_editar_denuncia(array $denuncia, ?array $usuario): bool
+{
+    return $denuncia['status'] === 'pendente' && eh_autor($denuncia, $usuario);
+}
+
+/** Passos do histórico, do mais antigo para o mais recente, com o nome de quem fez. */
+function historico_denuncia(mysqli $conn, int $denuncia_id): array
+{
+    $stmt = mysqli_prepare($conn, "SELECT h.*, u.nome AS usuario_nome, u.nivel AS usuario_nivel
+        FROM historico h JOIN usuarios u ON u.id = h.usuario_id
+        WHERE h.denuncia_id = ? ORDER BY h.criado_em, h.id");
+    mysqli_stmt_bind_param($stmt, 'i', $denuncia_id);
+    mysqli_stmt_execute($stmt);
+    return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+}
+
+/** WHERE da lista pública. Filtros opcionais: busca, categoria_id, bairro_id, status (só os públicos). */
+function filtro_publicas(array $filtros): array
+{
+    $sql = 'd.status IN (' . sql_status_publicos() . ')';
+    $tipos = '';
+    $valores = [];
+    if (($filtros['busca'] ?? '') !== '') {
+        $termo = termo_like($filtros['busca']);
+        $sql .= ' AND (d.titulo LIKE ? OR d.descricao LIKE ?)';
+        $tipos .= 'ss';
+        array_push($valores, $termo, $termo);
+    }
+    foreach (['categoria_id', 'bairro_id'] as $campo) {
+        if ((int) ($filtros[$campo] ?? 0) > 0) {
+            $sql .= " AND d.$campo = ?";
+            $tipos .= 'i';
+            $valores[] = (int) $filtros[$campo];
+        }
+    }
+    if (in_array($filtros['status'] ?? null, STATUS_PUBLICOS, true)) {
+        $sql .= ' AND d.status = ?';
+        $tipos .= 's';
+        $valores[] = $filtros['status'];
+    }
+    return [$sql, $tipos, $valores];
+}
+
+/** Executa um SELECT preparado com tipos/valores possivelmente vazios. */
+function consultar(mysqli $conn, string $sql, string $tipos, array $valores): mysqli_result
+{
+    $stmt = mysqli_prepare($conn, $sql);
+    if ($tipos !== '') {
+        mysqli_stmt_bind_param($stmt, $tipos, ...$valores);
+    }
+    mysqli_stmt_execute($stmt);
+    return mysqli_stmt_get_result($stmt);
+}
+
+function listar_publicas(mysqli $conn, array $filtros, array $ordem, array $paginacao): array
+{
+    [$where, $tipos, $valores] = filtro_publicas($filtros);
+    $sql = "SELECT d.id, d.titulo, d.status, d.prioridade, d.publicado_em,
+            c.nome AS categoria, c.icone, b.nome AS bairro,
+            (SELECT COUNT(*) FROM fotos f WHERE f.denuncia_id = d.id) AS total_fotos,
+            (SELECT f.arquivo FROM fotos f WHERE f.denuncia_id = d.id ORDER BY f.id LIMIT 1) AS capa
+        FROM denuncias d
+        JOIN categorias c ON c.id = d.categoria_id
+        JOIN bairros b ON b.id = d.bairro_id
+        WHERE $where
+        ORDER BY {$ordem['sql']}, d.id DESC
+        LIMIT ? OFFSET ?";
+    array_push($valores, $paginacao['limite'], $paginacao['offset']);
+    return mysqli_fetch_all(consultar($conn, $sql, $tipos . 'ii', $valores), MYSQLI_ASSOC);
+}
+
+function contar_publicas(mysqli $conn, array $filtros): int
+{
+    [$where, $tipos, $valores] = filtro_publicas($filtros);
+    return (int) mysqli_fetch_row(consultar($conn, "SELECT COUNT(*) FROM denuncias d WHERE $where", $tipos, $valores))[0];
+}
+
+/** WHERE de "Minhas denúncias": do autor, com filtro de status opcional. */
+function filtro_do_autor(int $autor_id, ?string $status): array
+{
+    $sql = 'd.autor_id = ?';
+    $tipos = 'i';
+    $valores = [$autor_id];
+    if (in_array($status, ['pendente', 'rejeitada', 'aberta', 'em_andamento', 'resolvida'], true)) {
+        $sql .= ' AND d.status = ?';
+        $tipos .= 's';
+        $valores[] = $status;
+    }
+    return [$sql, $tipos, $valores];
+}
+
+function listar_do_autor(mysqli $conn, int $autor_id, ?string $status, array $ordem, array $paginacao): array
+{
+    [$where, $tipos, $valores] = filtro_do_autor($autor_id, $status);
+    $sql = "SELECT d.id, d.titulo, d.status, d.motivo_rejeicao, d.criado_em,
+            COALESCE(d.atualizado_em, d.criado_em) AS ultima_atualizacao,
+            c.nome AS categoria, b.nome AS bairro
+        FROM denuncias d
+        JOIN categorias c ON c.id = d.categoria_id
+        JOIN bairros b ON b.id = d.bairro_id
+        WHERE $where
+        ORDER BY {$ordem['sql']}, d.id DESC
+        LIMIT ? OFFSET ?";
+    array_push($valores, $paginacao['limite'], $paginacao['offset']);
+    return mysqli_fetch_all(consultar($conn, $sql, $tipos . 'ii', $valores), MYSQLI_ASSOC);
+}
+
+function contar_do_autor(mysqli $conn, int $autor_id, ?string $status): int
+{
+    [$where, $tipos, $valores] = filtro_do_autor($autor_id, $status);
+    return (int) mysqli_fetch_row(consultar($conn, "SELECT COUNT(*) FROM denuncias d WHERE $where", $tipos, $valores))[0];
 }
