@@ -126,23 +126,33 @@ function validar_denuncia(mysqli $conn, array $dados, ?array $atual = null): arr
     return ['erros' => $erros, 'limpos' => $limpos];
 }
 
-/** Grava a denúncia como pendente e registra o primeiro passo no histórico. Retorna o id. */
+/**
+ * Grava a denúncia como pendente e o primeiro passo do histórico, SEM abrir
+ * transação (quem chama decide). Retorna o id.
+ */
+function inserir_denuncia(mysqli $conn, array $limpos, int $autor_id): int
+{
+    $stmt = mysqli_prepare($conn, "INSERT INTO denuncias
+        (titulo, descricao, endereco, ponto_referencia, categoria_id, bairro_id, autor_id, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'pendente')");
+    mysqli_stmt_bind_param($stmt, 'ssssiii', $limpos['titulo'], $limpos['descricao'], $limpos['endereco'],
+        $limpos['ponto_referencia'], $limpos['categoria_id'], $limpos['bairro_id'], $autor_id);
+    mysqli_stmt_execute($stmt);
+    $id = (int) mysqli_insert_id($conn);
+
+    $stmt = mysqli_prepare($conn, "INSERT INTO historico (denuncia_id, usuario_id, status_anterior, status_novo, comentario)
+        VALUES (?, ?, NULL, 'pendente', 'Denúncia enviada.')");
+    mysqli_stmt_bind_param($stmt, 'ii', $id, $autor_id);
+    mysqli_stmt_execute($stmt);
+    return $id;
+}
+
+/** Grava a denúncia e o histórico numa transação: ou entram os dois, ou nenhum. */
 function criar_denuncia(mysqli $conn, array $limpos, int $autor_id): int
 {
     mysqli_begin_transaction($conn);
     try {
-        $stmt = mysqli_prepare($conn, "INSERT INTO denuncias
-            (titulo, descricao, endereco, ponto_referencia, categoria_id, bairro_id, autor_id, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'pendente')");
-        mysqli_stmt_bind_param($stmt, 'ssssiii', $limpos['titulo'], $limpos['descricao'], $limpos['endereco'],
-            $limpos['ponto_referencia'], $limpos['categoria_id'], $limpos['bairro_id'], $autor_id);
-        mysqli_stmt_execute($stmt);
-        $id = (int) mysqli_insert_id($conn);
-
-        $stmt = mysqli_prepare($conn, "INSERT INTO historico (denuncia_id, usuario_id, status_anterior, status_novo, comentario)
-            VALUES (?, ?, NULL, 'pendente', 'Denúncia enviada.')");
-        mysqli_stmt_bind_param($stmt, 'ii', $id, $autor_id);
-        mysqli_stmt_execute($stmt);
+        $id = inserir_denuncia($conn, $limpos, $autor_id);
         mysqli_commit($conn);
         return $id;
     } catch (Throwable $erro) {

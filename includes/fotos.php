@@ -197,10 +197,15 @@ function trocar_foto(mysqli $conn, int $foto_id, array $arquivo, ?callable $move
     [$nome, $tipo] = gravar_arquivo($arquivo, $mover ?? 'move_uploaded_file');
     $original = mb_substr(basename((string) $arquivo['name']), 0, 255);
     $tamanho = (int) filesize(pasta_fotos() . '/' . $nome);
-    $stmt = mysqli_prepare($conn, 'UPDATE fotos SET arquivo = ?, nome_original = ?, tipo_mime = ?, tamanho_bytes = ?,
-        enviado_em = NOW() WHERE id = ?');
-    mysqli_stmt_bind_param($stmt, 'sssii', $nome, $original, $tipo, $tamanho, $foto_id);
-    mysqli_stmt_execute($stmt);
+    try {
+        $stmt = mysqli_prepare($conn, 'UPDATE fotos SET arquivo = ?, nome_original = ?, tipo_mime = ?, tamanho_bytes = ?,
+            enviado_em = NOW() WHERE id = ?');
+        mysqli_stmt_bind_param($stmt, 'sssii', $nome, $original, $tipo, $tamanho, $foto_id);
+        mysqli_stmt_execute($stmt);
+    } catch (Throwable $erro) {
+        apagar_arquivo($nome); // o banco recusou: a foto antiga continua valendo
+        throw $erro;
+    }
     apagar_arquivo($foto['arquivo']);
 }
 
@@ -234,6 +239,49 @@ function pode_gerenciar_fotos(array $denuncia, ?array $usuario): bool
 function pode_remover_foto(array $denuncia, ?array $usuario): bool
 {
     return pode_editar_denuncia($denuncia, $usuario) || eh_equipe($usuario);
+}
+
+/**
+ * Salva várias fotos numa denúncia, tudo ou nada: se qualquer uma falhar, as
+ * linhas são desfeitas (rollback), os arquivos já gravados são apagados e o
+ * erro sobe para a página. Deve rodar dentro de uma transação aberta.
+ */
+function salvar_fotos_ou_desfazer(mysqli $conn, int $denuncia_id, array $arquivos, ?callable $mover): void
+{
+    $existentes = array_column(fotos_da_denuncia($conn, $denuncia_id), 'arquivo');
+    try {
+        foreach ($arquivos as $arquivo) {
+            salvar_foto($conn, $denuncia_id, $arquivo, null, $mover);
+        }
+        mysqli_commit($conn);
+    } catch (Throwable $erro) {
+        $novos = array_diff(array_column(fotos_da_denuncia($conn, $denuncia_id), 'arquivo'), $existentes);
+        mysqli_rollback($conn);
+        array_map('apagar_arquivo', $novos);
+        throw $erro;
+    }
+}
+
+/** Cria a denúncia já com as fotos: se algo falhar, não fica nem a denúncia nem arquivo. */
+function criar_denuncia_com_fotos(mysqli $conn, array $limpos, int $autor_id, array $arquivos,
+                                  ?callable $mover = null): int
+{
+    mysqli_begin_transaction($conn);
+    try {
+        $id = inserir_denuncia($conn, $limpos, $autor_id);
+    } catch (Throwable $erro) {
+        mysqli_rollback($conn);
+        throw $erro;
+    }
+    salvar_fotos_ou_desfazer($conn, $id, $arquivos, $mover);
+    return $id;
+}
+
+/** Acrescenta fotos a uma denúncia existente, tudo ou nada. */
+function adicionar_fotos(mysqli $conn, int $denuncia_id, array $arquivos, ?callable $mover = null): void
+{
+    mysqli_begin_transaction($conn);
+    salvar_fotos_ou_desfazer($conn, $denuncia_id, $arquivos, $mover);
 }
 
 /** Exclui a denúncia: primeiro os arquivos das fotos, depois a linha (fotos e histórico vão em cascata). */

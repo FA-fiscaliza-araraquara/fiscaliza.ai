@@ -1,8 +1,10 @@
 <?php
 // Ações de foto (só POST + CSRF): enviar, trocar, legenda e remover.
-// A permissão é conferida na denúncia DA FOTO (ou na do formulário, para "enviar"),
-// nunca num id que só aparece na URL. O ?denuncia= da URL serve apenas para voltar
-// à página certa quando o envio é grande demais e o PHP descarta o POST.
+// "enviar" age na denúncia do ?denuncia= da URL; as outras ações agem na
+// denúncia DA FOTO (foto_id), nunca num id solto do formulário. Em todos os
+// casos a permissão é conferida na denúncia certa, lida do banco. O ?denuncia=
+// também serve para voltar à página certa quando o envio é grande demais e o
+// PHP descarta o POST.
 require_once __DIR__ . '/../includes/fotos.php';
 
 exigir_login();
@@ -48,8 +50,11 @@ if ($acao === 'enviar') {
     if ($erros) {
         recusar(implode(' ', $erros), $voltar);
     }
-    foreach ($arquivos as $arquivo) {
-        salvar_foto($conn, (int) $denuncia['id'], $arquivo, null);
+    try {
+        adicionar_fotos($conn, (int) $denuncia['id'], $arquivos);
+    } catch (Throwable $erro) {
+        error_log('Fiscaliza.ai: falha ao enviar fotos: ' . $erro->getMessage());
+        recusar('Não foi possível salvar as fotos. Tente de novo.', $voltar);
     }
     flash_definir('success', count($arquivos) === 1 ? 'Foto enviada.' : 'Fotos enviadas.');
     redirecionar($voltar);
@@ -94,7 +99,12 @@ if ($acao === 'trocar') {
     if ($erro !== null) {
         recusar($erro, $voltar);
     }
-    trocar_foto($conn, (int) $foto['id'], $arquivos[0]);
+    try {
+        trocar_foto($conn, (int) $foto['id'], $arquivos[0]);
+    } catch (Throwable $erro) {
+        error_log('Fiscaliza.ai: falha ao trocar foto: ' . $erro->getMessage());
+        recusar('Não foi possível trocar a foto. Tente de novo.', $voltar);
+    }
     flash_definir('success', 'Foto trocada.');
     redirecionar($voltar);
 }
