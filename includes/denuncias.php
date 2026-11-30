@@ -6,6 +6,12 @@ require_once __DIR__ . '/../config/conexao.php';
 /** Status que aparecem publicamente (denúncias aprovadas por um agente). */
 const STATUS_PUBLICOS = ['aberta', 'em_andamento', 'resolvida'];
 
+/** Lista dos status públicos para usar em "status IN (...)" (valores fixos do código, não do usuário). */
+function sql_status_publicos(): string
+{
+    return "'" . implode("', '", STATUS_PUBLICOS) . "'";
+}
+
 function rotulo_status(string $status): string
 {
     $rotulos = [
@@ -21,9 +27,9 @@ function rotulo_status(string $status): string
 /** Quantidade de denúncias públicas por status, mais o total. */
 function estatisticas_publicas(mysqli $conn): array
 {
-    $numeros = ['aberta' => 0, 'em_andamento' => 0, 'resolvida' => 0];
-    $resultado = mysqli_query($conn, "SELECT status, COUNT(*) AS qtd FROM denuncias
-        WHERE status IN ('aberta', 'em_andamento', 'resolvida') GROUP BY status");
+    $numeros = array_fill_keys(STATUS_PUBLICOS, 0);
+    $resultado = mysqli_query($conn, 'SELECT status, COUNT(*) AS qtd FROM denuncias
+        WHERE status IN (' . sql_status_publicos() . ') GROUP BY status');
     while ($linha = mysqli_fetch_assoc($resultado)) {
         $numeros[$linha['status']] = (int) $linha['qtd'];
     }
@@ -39,7 +45,7 @@ function ultimas_denuncias_publicadas(mysqli $conn, int $limite): array
         FROM denuncias d
         JOIN categorias c ON c.id = d.categoria_id
         JOIN bairros b ON b.id = d.bairro_id
-        WHERE d.status IN ('aberta', 'em_andamento', 'resolvida')
+        WHERE d.status IN (" . sql_status_publicos() . ")
         ORDER BY d.publicado_em DESC, d.id DESC
         LIMIT ?");
     mysqli_stmt_bind_param($stmt, 'i', $limite);

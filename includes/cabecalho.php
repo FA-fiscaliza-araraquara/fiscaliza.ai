@@ -4,6 +4,9 @@
 
 require_once __DIR__ . '/seguranca.php';
 iniciar_sessao();
+if (usuario_logado() !== null) {
+    sincronizar_sessao(db_conectar()); // conta desativada some do menu também nas páginas públicas
+}
 
 $usuario_menu = usuario_logado();
 $nivel_menu = $usuario_menu['nivel'] ?? null;

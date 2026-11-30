@@ -48,6 +48,9 @@ function formatar_data(?string $data_mysql, bool $com_hora = false): string
         return '';
     }
     $timestamp = strtotime($data_mysql);
+    if ($timestamp === false || str_starts_with($data_mysql, '0000')) {
+        return ''; // data inválida ou "zerada" do MySQL
+    }
     return date($com_hora ? 'd/m/Y H:i' : 'd/m/Y', $timestamp);
 }
 
