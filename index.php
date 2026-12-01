@@ -141,5 +141,5 @@ if ($equipe_menu) {
     </div>
 </div>
 
-<script src="/fiscaliza/assets/js/carrinho.js"></script>
+<script src="<?= e(endereco_asset('js/carrinho.js')) ?>"></script>
 <?php require __DIR__ . '/includes/rodape.php'; ?>

@@ -46,4 +46,20 @@
     });
 
     atualizarBotaoContraste();
+
+    // Botão "Mostrar" dos campos de senha: troca entre esconder (••••) e mostrar o texto.
+    document.querySelectorAll('[data-mostrar-senha]').forEach(function (botao) {
+        var campo = document.getElementById(botao.dataset.mostrarSenha);
+        if (!campo) {
+            return;
+        }
+        botao.addEventListener('click', function () {
+            var mostrar = campo.type === 'password';
+            campo.type = mostrar ? 'text' : 'password';
+            botao.querySelector('span').textContent = mostrar ? 'Esconder' : 'Mostrar';
+            botao.querySelector('i').className = mostrar ? 'bi bi-eye-slash' : 'bi bi-eye';
+            botao.setAttribute('aria-label', mostrar ? 'Esconder senha' : 'Mostrar senha');
+            campo.focus();
+        });
+    });
 })();

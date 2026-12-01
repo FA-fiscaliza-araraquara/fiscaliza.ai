@@ -63,67 +63,71 @@ function aria_erro(array $erros, string $campo): string
 }
 ?>
 
-<div class="conta-cartao conta-cartao-largo">
-    <h1>Criar conta</h1>
-    <p class="conta-subtitulo">Com uma conta você registra denúncias e acompanha cada uma até a solução.</p>
+<div class="conta conta-larga">
+    <div class="conta-form">
+        <h1>Criar minha conta</h1>
+        <p class="conta-subtitulo">Preencha seus dados. Quem tem 16 anos ou mais pode criar conta.</p>
 
-    <?php if ($erros): ?>
-        <div class="alert alert-danger" role="alert">Corrija os campos destacados abaixo.</div>
-    <?php endif; ?>
+        <?php if ($erros): ?>
+            <div class="alert alert-danger" role="alert">Corrija os campos destacados abaixo.</div>
+        <?php endif; ?>
 
-    <form method="post" action="/fiscaliza/auth/cadastro.php" novalidate>
-        <?= csrf_campo() ?>
-        <div class="row g-3">
-            <div class="col-sm-5">
-                <label class="form-label" for="nome">Nome</label>
-                <input class="form-control<?= classe_erro($erros, 'nome') ?>" id="nome" name="nome" maxlength="60"
-                       value="<?= e($valores['nome']) ?>" autocomplete="given-name" required<?= aria_erro($erros, 'nome') ?>>
-                <?= mensagem_erro($erros, 'nome') ?>
+        <form method="post" action="/fiscaliza/auth/cadastro.php" novalidate>
+            <?= csrf_campo() ?>
+            <div class="row g-3">
+                <div class="col-sm-5">
+                    <label class="form-label" for="nome">Nome</label>
+                    <input class="form-control<?= classe_erro($erros, 'nome') ?>" id="nome" name="nome" maxlength="60"
+                           value="<?= e($valores['nome']) ?>" autocomplete="given-name" required<?= aria_erro($erros, 'nome') ?>>
+                    <?= mensagem_erro($erros, 'nome') ?>
+                </div>
+                <div class="col-sm-7">
+                    <label class="form-label" for="sobrenome">Sobrenome</label>
+                    <input class="form-control<?= classe_erro($erros, 'sobrenome') ?>" id="sobrenome" name="sobrenome" maxlength="100"
+                           value="<?= e($valores['sobrenome']) ?>" autocomplete="family-name" required<?= aria_erro($erros, 'sobrenome') ?>>
+                    <?= mensagem_erro($erros, 'sobrenome') ?>
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label" for="cpf">CPF</label>
+                    <input class="form-control<?= classe_erro($erros, 'cpf') ?>" id="cpf" name="cpf" inputmode="numeric" maxlength="14"
+                           placeholder="000.000.000-00" value="<?= e($valores['cpf']) ?>" required<?= aria_erro($erros, 'cpf') ?>>
+                    <?= mensagem_erro($erros, 'cpf') ?>
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label" for="data_nascimento">Data de nascimento</label>
+                    <input class="form-control<?= classe_erro($erros, 'data_nascimento') ?>" type="date" id="data_nascimento"
+                           name="data_nascimento" min="1900-01-01" max="<?= e($data_maxima) ?>"
+                           value="<?= e($valores['data_nascimento']) ?>" autocomplete="bday" required<?= aria_erro($erros, 'data_nascimento') ?>>
+                    <?= mensagem_erro($erros, 'data_nascimento') ?>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="email">E-mail</label>
+                    <input class="form-control<?= classe_erro($erros, 'email') ?>" type="email" id="email" name="email" maxlength="150"
+                           value="<?= e($valores['email']) ?>" autocomplete="email" required<?= aria_erro($erros, 'email') ?>>
+                    <?= mensagem_erro($erros, 'email') ?>
+                    <div class="form-text">Você vai usar este e-mail para entrar.</div>
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label" for="senha">Senha</label>
+                    <?= campo_senha('senha', 'new-password', $erros, true, 'ajuda-senha') ?>
+                    <div class="form-text" id="ajuda-senha">Mínimo de 8 caracteres, com letras e números.</div>
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label" for="confirmacao">Repita a senha</label>
+                    <?= campo_senha('confirmacao', 'new-password', $erros) ?>
+                </div>
             </div>
-            <div class="col-sm-7">
-                <label class="form-label" for="sobrenome">Sobrenome</label>
-                <input class="form-control<?= classe_erro($erros, 'sobrenome') ?>" id="sobrenome" name="sobrenome" maxlength="100"
-                       value="<?= e($valores['sobrenome']) ?>" autocomplete="family-name" required<?= aria_erro($erros, 'sobrenome') ?>>
-                <?= mensagem_erro($erros, 'sobrenome') ?>
-            </div>
-            <div class="col-sm-6">
-                <label class="form-label" for="cpf">CPF</label>
-                <input class="form-control<?= classe_erro($erros, 'cpf') ?>" id="cpf" name="cpf" inputmode="numeric" maxlength="14"
-                       placeholder="000.000.000-00" value="<?= e($valores['cpf']) ?>" required<?= aria_erro($erros, 'cpf') ?>>
-                <?= mensagem_erro($erros, 'cpf') ?>
-            </div>
-            <div class="col-sm-6">
-                <label class="form-label" for="data_nascimento">Data de nascimento</label>
-                <input class="form-control<?= classe_erro($erros, 'data_nascimento') ?>" type="date" id="data_nascimento"
-                       name="data_nascimento" min="1900-01-01" max="<?= e($data_maxima) ?>"
-                       value="<?= e($valores['data_nascimento']) ?>" autocomplete="bday" required<?= aria_erro($erros, 'data_nascimento') ?>>
-                <?= mensagem_erro($erros, 'data_nascimento') ?>
-            </div>
-            <div class="col-12">
-                <label class="form-label" for="email">E-mail</label>
-                <input class="form-control<?= classe_erro($erros, 'email') ?>" type="email" id="email" name="email" maxlength="150"
-                       value="<?= e($valores['email']) ?>" autocomplete="email" required<?= aria_erro($erros, 'email') ?>>
-                <?= mensagem_erro($erros, 'email') ?>
-                <div class="form-text">Você vai usar este e-mail para entrar.</div>
-            </div>
-            <div class="col-sm-6">
-                <label class="form-label" for="senha">Senha</label>
-                <input class="form-control<?= classe_erro($erros, 'senha') ?>" type="password" id="senha" name="senha"
-                       autocomplete="new-password" required<?= aria_erro($erros, 'senha') ?>>
-                <?= mensagem_erro($erros, 'senha') ?>
-                <div class="form-text">Mínimo de 8 caracteres, com letras e números.</div>
-            </div>
-            <div class="col-sm-6">
-                <label class="form-label" for="confirmacao">Confirme a senha</label>
-                <input class="form-control<?= classe_erro($erros, 'confirmacao') ?>" type="password" id="confirmacao" name="confirmacao"
-                       autocomplete="new-password" required<?= aria_erro($erros, 'confirmacao') ?>>
-                <?= mensagem_erro($erros, 'confirmacao') ?>
-            </div>
-        </div>
-        <button class="btn btn-laranja btn-lg w-100 mt-4" type="submit">Criar conta</button>
-    </form>
+            <button class="btn btn-laranja btn-lg w-100 mt-4" type="submit">
+                <i class="bi bi-person-check" aria-hidden="true"></i> Criar minha conta
+            </button>
+        </form>
 
-    <p class="conta-rodape">Já tem conta? <a href="/fiscaliza/auth/login.php">Entrar</a></p>
+        <p class="conta-separador">Já tem conta?</p>
+        <a class="btn btn-outline-secondary btn-lg w-100" href="/fiscaliza/auth/login.php">
+            <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Entrar na minha conta
+        </a>
+    </div>
+    <?php require __DIR__ . '/../includes/painel_conta.php'; ?>
 </div>
 
 <script>

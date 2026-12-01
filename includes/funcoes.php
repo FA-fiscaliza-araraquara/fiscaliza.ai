@@ -111,6 +111,18 @@ function get_texto(string $campo): string
     return is_string($valor) ? $valor : '';
 }
 
+/**
+ * Endereço de um arquivo de assets/ (CSS, JS) com a data da última mudança
+ * (?v=...): quando o arquivo muda, o navegador baixa a versão nova em vez de
+ * usar a antiga guardada no cache.
+ */
+function endereco_asset(string $caminho): string
+{
+    $arquivo = __DIR__ . '/../assets/' . $caminho;
+    $versao = is_file($arquivo) ? '?v=' . filemtime($arquivo) : '';
+    return '/fiscaliza/assets/' . $caminho . $versao;
+}
+
 /** Classe e mensagem de erro do Bootstrap para um campo de formulário. */
 function classe_erro(array $erros, string $campo): string
 {
@@ -122,4 +134,32 @@ function mensagem_erro(array $erros, string $campo): string
     return isset($erros[$campo])
         ? '<div class="invalid-feedback" id="erro-' . e($campo) . '">' . e($erros[$campo]) . '</div>'
         : '';
+}
+
+/**
+ * Campo de senha com o botão "Mostrar" (o JavaScript do rodapé troca para texto
+ * e de volta). A mensagem de erro fica dentro do bloco, logo abaixo do campo.
+ * $ajuda_id: id de um texto de ajuda que o leitor de tela deve ler junto.
+ */
+function campo_senha(string $nome, string $autocomplete, array $erros = [], bool $obrigatorio = true,
+                     ?string $ajuda_id = null): string
+{
+    $descricao = [];
+    if (isset($erros[$nome])) {
+        $descricao[] = 'erro-' . $nome;
+    }
+    if ($ajuda_id !== null) {
+        $descricao[] = $ajuda_id;
+    }
+    $id = e($nome);
+    return '<div class="campo-senha">'
+        . '<input class="form-control' . classe_erro($erros, $nome) . '" type="password" id="' . $id . '" name="' . $id . '"'
+        . ' autocomplete="' . e($autocomplete) . '"'
+        . ($obrigatorio ? ' required' : '')
+        . (isset($erros[$nome]) ? ' aria-invalid="true"' : '')
+        . ($descricao ? ' aria-describedby="' . e(implode(' ', $descricao)) . '"' : '') . '>'
+        . '<button type="button" class="botao-mostrar" data-mostrar-senha="' . $id . '" aria-controls="' . $id . '"'
+        . ' aria-label="Mostrar senha"><i class="bi bi-eye" aria-hidden="true"></i> <span>Mostrar</span></button>'
+        . mensagem_erro($erros, $nome)
+        . '</div>';
 }

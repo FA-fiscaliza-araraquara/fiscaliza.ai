@@ -173,16 +173,12 @@ function aria_erro(array $erros, string $campo): string
             </div>
             <div class="col-sm-6">
                 <label class="form-label" for="senha"><?= $editando ? 'Nova senha' : 'Senha' ?></label>
-                <input class="form-control<?= classe_erro($erros, 'senha') ?>" type="password" id="senha" name="senha"
-                       autocomplete="new-password" aria-describedby="<?= isset($erros['senha']) ? 'erro-senha ' : '' ?>ajuda-senha"<?= isset($erros['senha']) ? ' aria-invalid="true"' : '' ?>>
-                <?= mensagem_erro($erros, 'senha') ?>
+                <?= campo_senha('senha', 'new-password', $erros, false, 'ajuda-senha') ?>
                 <div class="form-text" id="ajuda-senha">Mínimo de 8 caracteres, com letras e números.</div>
             </div>
             <div class="col-sm-6">
                 <label class="form-label" for="confirmacao">Confirme a senha</label>
-                <input class="form-control<?= classe_erro($erros, 'confirmacao') ?>" type="password" id="confirmacao" name="confirmacao"
-                       autocomplete="new-password"<?= aria_erro($erros, 'confirmacao') ?>>
-                <?= mensagem_erro($erros, 'confirmacao') ?>
+                <?= campo_senha('confirmacao', 'new-password', $erros, false) ?>
             </div>
         </div>
         <button class="btn btn-laranja btn-lg w-100 mt-4" type="submit"><?= $editando ? 'Salvar alterações' : 'Criar usuário' ?></button>

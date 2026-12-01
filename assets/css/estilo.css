@@ -505,13 +505,81 @@ html.alto-contraste .hero-cidade { opacity: .45; }
 
 .conta-subtitulo { color: var(--fz-texto-2); margin-bottom: 1.5rem; }
 
-.conta-rodape {
-    margin: 1.5rem 0 0;
-    text-align: center;
+/* ---------- Entrar e criar conta: formulário + painel azul ---------- */
+
+.conta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    max-width: 60rem;
+    margin: 1.5rem auto 0;
+    background: #fff;
+    border: 1px solid var(--fz-linha);
+    border-radius: var(--fz-raio);
+    overflow: hidden;
 }
+
+.conta-larga { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); max-width: 66rem; }
+
+.conta-form { padding: 2.5rem 2.75rem; }
+
+.conta-form h1 { font-size: 2rem; margin-bottom: .25rem; }
+
+.conta-separador { text-align: center; color: var(--fz-texto-2); margin: 1.5rem 0 1rem; }
+
+.conta-nota { text-align: center; color: var(--fz-texto-2); margin: .85rem 0 0; font-size: .95rem; }
+
+.conta-lado {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--fz-azul-escuro);
+    color: #fff;
+    padding: 2.5rem 2.5rem 0;
+}
+
+.conta-lado h2 { font-size: 1.5rem; color: #fff; }
+
+.conta-lado ul { list-style: none; padding: 0; margin: 1.25rem 0 0; display: grid; gap: 1rem; font-size: 1.05rem; }
+
+.conta-lado li { display: flex; gap: .75rem; align-items: flex-start; }
+
+.conta-lado li i { font-size: 1.4rem; line-height: 1.2; color: #ffcf7a; }
+
+.conta-lado svg { display: block; width: calc(100% + 5rem); height: 120px; margin: 1.5rem -2.5rem 0; }
+
+/* Campo de senha com o botão "Mostrar" por cima, à direita */
+.campo-senha { position: relative; }
+
+.campo-senha .form-control { padding-right: 7.5rem; background-image: none; }
+
+.botao-mostrar {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    height: 38px; /* o campo tem 52px de altura */
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: 0 .75rem;
+    border: 0;
+    border-radius: 8px;
+    background: var(--fz-azul-claro);
+    color: var(--fz-azul-tinta);
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+.botao-mostrar:hover { background: #cde9f8; }
 
 .form-label { font-weight: 600; }
 
+
+@media (max-width: 767.98px) {
+    .conta, .conta-larga { grid-template-columns: 1fr; margin-top: .5rem; }
+    .conta-form { padding: 1.5rem 1.25rem; }
+    .conta-lado { padding: 1.5rem 1.25rem 0; }
+    .conta-lado svg { width: calc(100% + 2.5rem); margin: 1.25rem -1.25rem 0; height: 90px; }
+}
 
 @media (max-width: 575.98px) {
     .conta-cartao { padding: 1.25rem; margin-top: .5rem; }
@@ -888,6 +956,8 @@ html.alto-contraste .card,
 html.alto-contraste .cartao-denuncia,
 html.alto-contraste .vazio,
 html.alto-contraste .conta-cartao,
+html.alto-contraste .conta,
+html.alto-contraste .conta-lado,
 html.alto-contraste .filtros-denuncias,
 html.alto-contraste .denuncia-dados,
 html.alto-contraste .painel-moderacao,
@@ -912,6 +982,7 @@ html.alto-contraste .rodape {
 html.alto-contraste h1, html.alto-contraste h2, html.alto-contraste h3,
 html.alto-contraste .texto-apoio, html.alto-contraste .form-text,
 html.alto-contraste .admin-contagem, html.alto-contraste .conta-subtitulo,
+html.alto-contraste .conta-separador, html.alto-contraste .conta-nota,
 html.alto-contraste .cartao-bairro, html.alto-contraste .dropdown-item,
 html.alto-contraste .usuario-nome, html.alto-contraste .marca small { color: #fff !important; }
 
@@ -921,7 +992,8 @@ html.alto-contraste .menu-principal .nav-link, html.alto-contraste .cartao-categ
 html.alto-contraste .menu-principal .nav-link.active { background: #ffeb3b !important; color: #000 !important; }
 
 html.alto-contraste .btn, html.alto-contraste .botao-sair, html.alto-contraste .botao-entrar,
-html.alto-contraste .botao-criar-conta, html.alto-contraste .faixa-botoes button, html.alto-contraste .page-link {
+html.alto-contraste .botao-criar-conta, html.alto-contraste .faixa-botoes button, html.alto-contraste .page-link,
+html.alto-contraste .botao-mostrar {
     background: #000 !important;
     color: #ffeb3b !important;
     border: 2px solid #ffeb3b !important;

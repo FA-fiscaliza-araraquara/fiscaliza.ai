@@ -28,30 +28,38 @@ $titulo_pagina = 'Entrar';
 require __DIR__ . '/../includes/cabecalho.php';
 ?>
 
-<div class="conta-cartao">
-    <h1>Entrar</h1>
-    <p class="conta-subtitulo">Acesse sua conta para registrar e acompanhar denúncias.</p>
+<div class="conta">
+    <div class="conta-form">
+        <h1>Entrar na sua conta</h1>
+        <p class="conta-subtitulo">Use o e-mail e a senha que você cadastrou.</p>
 
-    <?php if ($erro): ?>
-        <div class="alert alert-danger" role="alert"><?= e($erro) ?></div>
-    <?php endif; ?>
+        <?php if ($erro): ?>
+            <div class="alert alert-danger" role="alert"><?= e($erro) ?></div>
+        <?php endif; ?>
 
-    <form method="post" action="/fiscaliza/auth/login.php" novalidate>
-        <?= csrf_campo() ?>
-        <div class="mb-3">
-            <label class="form-label" for="email">E-mail</label>
-            <input class="form-control" type="email" id="email" name="email" value="<?= e($email) ?>"
-                   autocomplete="email" required autofocus>
-        </div>
-        <div class="mb-4">
-            <label class="form-label" for="senha">Senha</label>
-            <input class="form-control" type="password" id="senha" name="senha"
-                   autocomplete="current-password" required>
-        </div>
-        <button class="btn btn-laranja btn-lg w-100" type="submit">Entrar</button>
-    </form>
+        <form method="post" action="/fiscaliza/auth/login.php" novalidate>
+            <?= csrf_campo() ?>
+            <div class="mb-3">
+                <label class="form-label" for="email">E-mail</label>
+                <input class="form-control" type="email" id="email" name="email" value="<?= e($email) ?>"
+                       placeholder="seunome@email.com" autocomplete="email" required autofocus>
+            </div>
+            <div class="mb-4">
+                <label class="form-label" for="senha">Senha</label>
+                <?= campo_senha('senha', 'current-password') ?>
+            </div>
+            <button class="btn btn-laranja btn-lg w-100" type="submit">
+                <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Entrar
+            </button>
+        </form>
 
-    <p class="conta-rodape">Ainda não tem conta? <a href="/fiscaliza/auth/cadastro.php">Crie sua conta</a></p>
+        <p class="conta-separador">Ainda não tem conta?</p>
+        <a class="btn btn-outline-secondary btn-lg w-100" href="/fiscaliza/auth/cadastro.php">
+            <i class="bi bi-person-plus" aria-hidden="true"></i> Criar minha conta
+        </a>
+        <p class="conta-nota">Quem tem 16 anos ou mais pode criar conta.</p>
+    </div>
+    <?php require __DIR__ . '/../includes/painel_conta.php'; ?>
 </div>
 
 <?php require __DIR__ . '/../includes/rodape.php'; ?>
