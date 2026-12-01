@@ -32,6 +32,8 @@ try {
     $r3 = relatorio_por_categoria($conn, $periodo, ordenacao(['percentual' => 'percentual_ordem'], 'percentual', null, null, 'desc'));
     totais_por_bairro($conn, $periodo);
     totais_por_categoria($conn, $periodo);
+    relatorio_desempenho($conn, $periodo, ordenacao(['avaliadas' => 'avaliadas'], 'avaliadas', null, null, 'desc'));
+    relatorio_usuarios($conn, $periodo, ordenacao(['nome' => 'nome_completo'], 'nome', null, null), $pagina);
     teste('relatorios_funcionam_com_only_full_group_by', count($r2) > 0 && count($r3) > 0 && is_array($r1));
 } catch (mysqli_sql_exception $erro) {
     teste('relatorios_funcionam_com_only_full_group_by', iguais('sem erro de SQL', $erro->getMessage()));

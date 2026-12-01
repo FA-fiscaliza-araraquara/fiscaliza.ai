@@ -5,6 +5,7 @@
 
 require_once __DIR__ . '/moderacao.php';
 require_once __DIR__ . '/listagem.php';
+require_once __DIR__ . '/usuarios.php';
 
 /** Data Y-m-d válida (checkdate), ou null. */
 function data_ou_null(string $data): ?string
@@ -205,4 +206,100 @@ function totais_por_categoria(mysqli $conn, array $filtros): array
     $total = (int) $linha['total'];
     $resolvidas = (int) $linha['resolvidas'];
     return ['total' => $total, 'resolvidas' => $resolvidas, 'percentual' => percentual($resolvidas, $total)];
+}
+
+// ---------------------------------------------------------------------------
+// Desempenho dos agentes (só admin)
+// ---------------------------------------------------------------------------
+
+/**
+ * Uma linha por agente ou admin (ativos e inativos), com o que cada um fez,
+ * lido do histórico: aprovadas (pendente → aberta), rejeitadas (pendente →
+ * rejeitada), avaliadas (as duas somadas) e resolvidas (denúncias diferentes
+ * que ele levou para "resolvida"; reabrir e resolver de novo conta uma vez).
+ * dias_medios: média de dias entre o envio e a resolução das denúncias
+ * resolvidas em que ele é o responsável (float com uma casa, ou null).
+ * O período vale para a data da ação (e para a data de resolução no tempo médio).
+ * Chaves de ordenação: nome_completo, avaliadas, aprovadas, rejeitadas, resolvidas, dias_ordem.
+ */
+function relatorio_desempenho(mysqli $conn, array $filtros, array $ordem): array
+{
+    [$periodo_h, $tipos_h, $valores_h] = sql_periodo('criado_em', $filtros);
+    [$periodo_r, $tipos_r, $valores_r] = sql_periodo('resolvido_em', $filtros);
+    $sql = "SELECT u.id, CONCAT(u.nome, ' ', u.sobrenome) AS nome_completo, u.nivel, u.ativo,
+            COALESCE(h.aprovadas, 0) + COALESCE(h.rejeitadas, 0) AS avaliadas,
+            COALESCE(h.aprovadas, 0) AS aprovadas, COALESCE(h.rejeitadas, 0) AS rejeitadas,
+            COALESCE(h.resolvidas, 0) AS resolvidas, t.dias AS dias_ordem
+        FROM usuarios u
+        LEFT JOIN (
+            SELECT usuario_id,
+                SUM(status_anterior = 'pendente' AND status_novo = 'aberta') AS aprovadas,
+                SUM(status_anterior = 'pendente' AND status_novo = 'rejeitada') AS rejeitadas,
+                COUNT(DISTINCT CASE WHEN status_novo = 'resolvida' AND status_anterior <> 'resolvida'
+                    THEN denuncia_id END) AS resolvidas
+            FROM historico WHERE 1 = 1$periodo_h
+            GROUP BY usuario_id
+        ) h ON h.usuario_id = u.id
+        LEFT JOIN (
+            SELECT agente_id, AVG(TIMESTAMPDIFF(SECOND, criado_em, resolvido_em)) / 86400 AS dias
+            FROM denuncias
+            WHERE status = 'resolvida' AND agente_id IS NOT NULL AND resolvido_em IS NOT NULL$periodo_r
+            GROUP BY agente_id
+        ) t ON t.agente_id = u.id
+        WHERE u.nivel IN ('agente', 'admin')
+        ORDER BY {$ordem['sql']}, nome_completo";
+    $linhas = mysqli_fetch_all(consultar($conn, $sql, $tipos_h . $tipos_r, [...$valores_h, ...$valores_r]), MYSQLI_ASSOC);
+    foreach ($linhas as &$linha) {
+        $linha['dias_medios'] = $linha['dias_ordem'] === null ? null : round((float) $linha['dias_ordem'], 1);
+    }
+    return $linhas;
+}
+
+// ---------------------------------------------------------------------------
+// Usuários (só admin)
+// ---------------------------------------------------------------------------
+
+/** WHERE do relatório de usuários: busca, nível, situação ('1'/'0') e período de cadastro. */
+function filtro_relatorio_usuarios(array $filtros): array
+{
+    [$sql, $tipos, $valores] = sql_periodo('u.criado_em', $filtros);
+    $sql = '1 = 1' . $sql;
+    if (($filtros['busca'] ?? '') !== '') {
+        $termo = termo_like($filtros['busca']);
+        $sql .= " AND (CONCAT(u.nome, ' ', u.sobrenome) LIKE ? OR u.email LIKE ?)";
+        $tipos .= 'ss';
+        array_push($valores, $termo, $termo);
+    }
+    if (nivel_valido($filtros['nivel'] ?? null)) {
+        $sql .= ' AND u.nivel = ?';
+        $tipos .= 's';
+        $valores[] = $filtros['nivel'];
+    }
+    if (in_array($filtros['ativo'] ?? null, ['0', '1'], true)) {
+        $sql .= ' AND u.ativo = ?';
+        $tipos .= 'i';
+        $valores[] = (int) $filtros['ativo'];
+    }
+    return [$sql, $tipos, $valores];
+}
+
+/** Chaves de ordenação: nome_completo, email, nivel, ativo, criado_em, total_denuncias. */
+function relatorio_usuarios(mysqli $conn, array $filtros, array $ordem, array $paginacao): array
+{
+    [$where, $tipos, $valores] = filtro_relatorio_usuarios($filtros);
+    $sql = "SELECT u.id, CONCAT(u.nome, ' ', u.sobrenome) AS nome_completo, u.email, u.nivel, u.ativo, u.criado_em,
+            COALESCE(d.total, 0) AS total_denuncias
+        FROM usuarios u
+        LEFT JOIN (SELECT autor_id, COUNT(*) AS total FROM denuncias GROUP BY autor_id) d ON d.autor_id = u.id
+        WHERE $where
+        ORDER BY {$ordem['sql']}, u.id
+        LIMIT ? OFFSET ?";
+    array_push($valores, $paginacao['limite'], $paginacao['offset']);
+    return mysqli_fetch_all(consultar($conn, $sql, $tipos . 'ii', $valores), MYSQLI_ASSOC);
+}
+
+function contar_relatorio_usuarios(mysqli $conn, array $filtros): int
+{
+    [$where, $tipos, $valores] = filtro_relatorio_usuarios($filtros);
+    return (int) mysqli_fetch_row(consultar($conn, "SELECT COUNT(*) FROM usuarios u WHERE $where", $tipos, $valores))[0];
 }
