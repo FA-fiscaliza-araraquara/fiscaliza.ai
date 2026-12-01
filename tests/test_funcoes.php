@@ -30,3 +30,27 @@ $_GET = [];
 teste('formatar_data_invalida', iguais('', formatar_data('abc'))
     && iguais('', formatar_data('0000-00-00'))
     && iguais('', formatar_data('0000-00-00 00:00:00', true)));
+
+// Campo de senha com o botão "Mostrar" (entrar, criar conta e formulário do admin).
+$html_senha = campo_senha('senha', 'current-password');
+teste('campo_senha_com_botao_mostrar', str_contains($html_senha, 'type="password" id="senha" name="senha"')
+    && str_contains($html_senha, 'autocomplete="current-password"')
+    && str_contains($html_senha, ' required')
+    && str_contains($html_senha, '<button type="button"')
+    && str_contains($html_senha, 'data-mostrar-senha="senha"')
+    && str_contains($html_senha, 'aria-controls="senha"')
+    && str_contains($html_senha, 'aria-label="Mostrar senha"')
+    && str_contains($html_senha, '>Mostrar</span>')
+    && !str_contains($html_senha, 'is-invalid')
+    && !str_contains($html_senha, 'aria-describedby'));
+
+$html_senha = campo_senha('confirmacao', 'new-password', ['confirmacao' => 'As senhas <não> conferem.'], false, 'ajuda-senha');
+teste('campo_senha_com_erro_e_ajuda', str_contains($html_senha, 'class="form-control is-invalid"')
+    && str_contains($html_senha, 'aria-invalid="true"')
+    && str_contains($html_senha, 'aria-describedby="erro-confirmacao ajuda-senha"')
+    && str_contains($html_senha, 'id="erro-confirmacao">As senhas &lt;não&gt; conferem.</div>')
+    && !str_contains($html_senha, ' required'));
+
+// Endereço de CSS/JS com a data do arquivo: depois de uma atualização o navegador baixa de novo.
+teste('endereco_asset_com_versao', preg_match('#^/fiscaliza/assets/css/estilo\.css\?v=\d+$#', endereco_asset('css/estilo.css')) === 1
+    && iguais('/fiscaliza/assets/js/nao-existe.js', endereco_asset('js/nao-existe.js')));

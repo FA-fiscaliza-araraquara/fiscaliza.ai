@@ -88,13 +88,8 @@ teste('autenticar_admin_inicial', iguais('admin', autenticar($conn, 'admin@fisca
 
 $bia = validar_cadastro(array_merge($validos, ['nome' => 'Bia', 'email' => 'bia@exemplo.com', 'cpf' => '10000000019']))['limpos'];
 $id_bia = criar_usuario($conn, $bia, 'segura123');
-teste('criar_usuario_duplicado_sem_excecao', $id_bia > 0 && (function () use ($conn, $bia): bool {
-    try {
-        return iguais(0, criar_usuario($conn, $bia, 'segura123'));
-    } catch (Throwable $erro) {
-        return iguais('sem exceção', get_class($erro));
-    }
-})());
+// O banco recusa o segundo (e-mail e CPF repetidos): devolve 0, sem página de erro.
+teste('criar_usuario_duplicado_sem_excecao', $id_bia > 0 && iguais(0, criar_usuario($conn, $bia, 'segura123')));
 
 $_SESSION = ['usuario' => ['id' => $id_bia, 'nome' => 'Bia', 'nivel' => 'cidadao']];
 mysqli_query($conn, "UPDATE usuarios SET nivel = 'agente', nome = 'Beatriz' WHERE id = $id_bia");

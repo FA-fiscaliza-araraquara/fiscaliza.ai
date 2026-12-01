@@ -31,29 +31,30 @@ $filtrando = $filtros['busca'] !== '' || $filtros['categoria_id'] || $filtros['b
 $categorias = opcoes_ativas($conn, 'categorias', $filtros['categoria_id']);
 $bairros = opcoes_ativas($conn, 'bairros', $filtros['bairro_id']);
 
-$titulo_pagina = 'Denúncias';
+$titulo_pagina = 'Problemas da cidade';
 require __DIR__ . '/../includes/cabecalho.php';
 ?>
 
 <div class="admin-topo">
     <div>
-        <h1>Denúncias</h1>
-        <p class="admin-contagem"><?= $total ?> <?= $total === 1 ? 'denúncia publicada' : 'denúncias publicadas' ?><?= $filtrando ? ' com esses filtros' : '' ?></p>
+        <h1>Problemas da cidade</h1>
+        <p class="admin-contagem">O que os moradores avisaram e o que a prefeitura já fez.
+            <?= $total ?> <?= $total === 1 ? 'problema publicado' : 'problemas publicados' ?><?= $filtrando ? ' com esses filtros' : '' ?>.</p>
     </div>
     <?php if (nivel_permitido(usuario_logado(), ['cidadao'])): ?>
-        <a class="btn btn-laranja" href="/fiscaliza/denuncias/nova.php"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nova denúncia</a>
+        <a class="btn btn-laranja btn-lg" href="/fiscaliza/denuncias/nova.php"><i class="bi bi-camera" aria-hidden="true"></i> Denunciar um problema</a>
     <?php endif; ?>
 </div>
 
 <form class="filtros-denuncias" method="get" role="search">
     <div>
         <label class="form-label" for="busca">Buscar</label>
-        <input class="form-control" type="search" id="busca" name="busca" value="<?= e($filtros['busca']) ?>" placeholder="Palavra no título ou na descrição">
+        <input class="form-control" type="search" id="busca" name="busca" value="<?= e($filtros['busca']) ?>" placeholder="Palavra ou nome do bairro">
     </div>
     <div>
-        <label class="form-label" for="categoria">Categoria</label>
+        <label class="form-label" for="categoria">Tipo de problema</label>
         <select class="form-select" id="categoria" name="categoria">
-            <option value="">Todas</option>
+            <option value="">Todos os tipos</option>
             <?php foreach ($categorias as $id => $nome): ?>
                 <option value="<?= (int) $id ?>"<?= $filtros['categoria_id'] === $id ? ' selected' : '' ?>><?= e($nome) ?></option>
             <?php endforeach; ?>
@@ -62,16 +63,16 @@ require __DIR__ . '/../includes/cabecalho.php';
     <div>
         <label class="form-label" for="bairro">Bairro</label>
         <select class="form-select" id="bairro" name="bairro">
-            <option value="">Todos</option>
+            <option value="">Todos os bairros</option>
             <?php foreach ($bairros as $id => $nome): ?>
                 <option value="<?= (int) $id ?>"<?= $filtros['bairro_id'] === $id ? ' selected' : '' ?>><?= e($nome) ?></option>
             <?php endforeach; ?>
         </select>
     </div>
     <div>
-        <label class="form-label" for="status">Status</label>
+        <label class="form-label" for="status">Situação</label>
         <select class="form-select" id="status" name="status">
-            <option value="">Todos</option>
+            <option value="">Todas</option>
             <?php foreach (STATUS_PUBLICOS as $s): ?>
                 <option value="<?= e($s) ?>"<?= $filtros['status'] === $s ? ' selected' : '' ?>><?= e(rotulo_status($s)) ?></option>
             <?php endforeach; ?>
@@ -100,6 +101,8 @@ require __DIR__ . '/../includes/cabecalho.php';
                 <a class="card h-100 cartao-denuncia" href="/fiscaliza/denuncias/ver.php?id=<?= (int) $d['id'] ?>">
                     <?php if ($d['capa']): ?>
                         <img class="cartao-capa" src="<?= e(url_foto($d['capa'])) ?>" alt="" loading="lazy">
+                    <?php else: ?>
+                        <div class="cartao-capa cartao-capa-vazia" aria-hidden="true"><i class="bi bi-<?= e($d['icone'] ?? 'tag') ?>"></i></div>
                     <?php endif; ?>
                     <div class="card-body">
                         <p class="cartao-categoria">
@@ -109,10 +112,12 @@ require __DIR__ . '/../includes/cabecalho.php';
                         <p class="cartao-bairro"><i class="bi bi-geo-alt" aria-hidden="true"></i> <?= e($d['bairro']) ?></p>
                     </div>
                     <div class="card-footer d-flex justify-content-between align-items-center">
-                        <span class="badge-status badge-status-<?= e($d['status']) ?>"><?= e(rotulo_status($d['status'])) ?></span>
+                        <?= selo_status($d['status']) ?>
                         <small>
-                            <?php if ((int) $d['total_fotos'] > 0): ?><span class="me-2" title="Fotos"><i class="bi bi-camera" aria-hidden="true"></i> <?= (int) $d['total_fotos'] ?></span><?php endif; ?>
-                            <?= e(formatar_data($d['publicado_em'])) ?>
+                            <?php if ((int) $d['total_fotos'] > 0): ?>
+                                <span class="me-2"><i class="bi bi-camera" aria-hidden="true"></i> <?= (int) $d['total_fotos'] ?><span class="visually-hidden"> <?= (int) $d['total_fotos'] === 1 ? 'foto' : 'fotos' ?></span></span>
+                            <?php endif; ?>
+                            <span class="visually-hidden">Publicada em</span> <?= e(formatar_data($d['publicado_em'])) ?>
                         </small>
                     </div>
                 </a>

@@ -19,16 +19,24 @@ if ($trocas !== 3) {
     exit(2);
 }
 
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-$conn_setup = mysqli_connect('localhost', 'root', '');
+mysqli_report(MYSQLI_REPORT_OFF);
+$conn_setup = @mysqli_connect('localhost', 'root', '');
+if ($conn_setup === false) {
+    fwrite(STDERR, "bootstrap: não conectou ao MySQL (" . mysqli_connect_error() . "). O XAMPP está ligado?\n");
+    exit(2);
+}
 mysqli_set_charset($conn_setup, 'utf8mb4');
-mysqli_multi_query($conn_setup, $sql);
+$ok = mysqli_multi_query($conn_setup, $sql);
 do {
     $resultado = mysqli_store_result($conn_setup);
-    if ($resultado instanceof mysqli_result) {
+    if ($resultado !== false) {
         mysqli_free_result($resultado);
     }
 } while (mysqli_more_results($conn_setup) && mysqli_next_result($conn_setup));
+if (!$ok || mysqli_errno($conn_setup) !== 0) {
+    fwrite(STDERR, "bootstrap: erro ao criar o banco de testes: " . mysqli_error($conn_setup) . "\n");
+    exit(2);
+}
 mysqli_close($conn_setup);
 unset($conn_setup, $sql, $resultado);
 

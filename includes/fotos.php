@@ -111,15 +111,21 @@ function validar_fotos(array $arquivos, int $ja_existentes): array
     return $erros;
 }
 
+/** Mensagens devolvidas pelas funções que mexem nas fotos (a página mostra a que vier). */
+const MSG_NAO_PODE_ALTERAR = 'Esta denúncia não pode mais ser alterada.';
+const MSG_FOTOS_FALHARAM = 'Não foi possível salvar as fotos. Tente de novo.';
+const MSG_TROCA_FALHOU = 'Não foi possível trocar a foto. Tente de novo.';
+
 /**
  * Copia o arquivo enviado para a pasta com um nome aleatório e devolve
- * [nome no disco, tipo]. $mover é move_uploaded_file (nos testes, copy).
+ * [nome no disco, tipo], ou null se o tipo não for permitido ou a cópia falhar.
+ * $mover é move_uploaded_file (nos testes, copy ou outra função de teste).
  */
-function gravar_arquivo(array $arquivo, callable $mover): array
+function gravar_arquivo(array $arquivo, callable $mover): ?array
 {
     $tipo = tipo_real($arquivo['tmp_name']);
     if (!isset(FOTO_TIPOS[$tipo])) {
-        throw new InvalidArgumentException('Tipo de foto não permitido.');
+        return null;
     }
     $pasta = pasta_fotos();
     if (!is_dir($pasta)) {
@@ -127,7 +133,8 @@ function gravar_arquivo(array $arquivo, callable $mover): array
     }
     $nome = bin2hex(random_bytes(16)) . '.' . FOTO_TIPOS[$tipo];
     if (!$mover($arquivo['tmp_name'], $pasta . '/' . $nome)) {
-        throw new RuntimeException('Não foi possível gravar a foto no servidor.');
+        error_log('Fiscaliza.ai – não foi possível gravar a foto ' . $nome);
+        return null;
     }
     return [$nome, $tipo];
 }
@@ -137,6 +144,27 @@ function apagar_arquivo(string $arquivo): void
     $caminho = pasta_fotos() . '/' . basename($arquivo);
     if (is_file($caminho)) {
         unlink($caminho);
+    }
+}
+
+/** Apaga uma lista de arquivos de foto. */
+function apagar_arquivos(array $arquivos): void
+{
+    foreach ($arquivos as $arquivo) {
+        apagar_arquivo($arquivo);
+    }
+}
+
+/**
+ * Confirma a transação. Se o banco recusar o commit, apaga os arquivos novos
+ * (o banco desfaz as linhas, então eles ficariam esquecidos na pasta) e mostra
+ * a página de erro.
+ */
+function confirmar_ou_apagar(mysqli $conn, array $arquivos_novos): void
+{
+    if (!mysqli_commit($conn)) {
+        apagar_arquivos($arquivos_novos);
+        falha_banco($conn, 'confirmar fotos');
     }
 }
 
@@ -152,42 +180,50 @@ function erro_legenda(?string $legenda): ?string
     return mb_strlen(limpar_texto($legenda)) > 150 ? 'A legenda pode ter no máximo 150 caracteres.' : null;
 }
 
-/** Grava a foto (arquivo + linha no banco) e devolve o id. A foto já deve ter sido validada. */
+/**
+ * Grava a foto (arquivo + linha no banco) e devolve o id, ou 0 se algo falhar.
+ * Se o banco recusar, o arquivo já copiado é apagado (não fica órfão).
+ * A foto já deve ter sido validada.
+ */
 function salvar_foto(mysqli $conn, int $denuncia_id, array $arquivo, ?string $legenda,
                      ?callable $mover = null): int
 {
-    [$nome, $tipo] = gravar_arquivo($arquivo, $mover ?? 'move_uploaded_file');
+    // Prepara antes de copiar: se o banco falhar aqui, nenhum arquivo fica para trás.
+    $stmt = preparar($conn, 'INSERT INTO fotos (denuncia_id, arquivo, nome_original, legenda, tipo_mime, tamanho_bytes)
+        VALUES (?, ?, ?, ?, ?, ?)');
+    $gravado = gravar_arquivo($arquivo, $mover ?? 'move_uploaded_file');
+    if ($gravado === null) {
+        return 0;
+    }
+    [$nome, $tipo] = $gravado;
     $legenda = legenda_limpa($legenda);
     $original = mb_substr(basename((string) $arquivo['name']), 0, 255);
     $tamanho = (int) filesize(pasta_fotos() . '/' . $nome);
-    try {
-        $stmt = mysqli_prepare($conn, 'INSERT INTO fotos (denuncia_id, arquivo, nome_original, legenda, tipo_mime, tamanho_bytes)
-            VALUES (?, ?, ?, ?, ?, ?)');
-        mysqli_stmt_bind_param($stmt, 'issssi', $denuncia_id, $nome, $original, $legenda, $tipo, $tamanho);
-        mysqli_stmt_execute($stmt);
-    } catch (Throwable $erro) {
-        apagar_arquivo($nome); // não deixa arquivo órfão se o banco recusar
-        throw $erro;
+    mysqli_stmt_bind_param($stmt, 'issssi', $denuncia_id, $nome, $original, $legenda, $tipo, $tamanho);
+    if (!executar($stmt)) {
+        error_log('Fiscaliza.ai – banco recusou a foto: ' . mysqli_errno($conn) . ' ' . mysqli_error($conn));
+        apagar_arquivo($nome);
+        return 0;
     }
     return (int) mysqli_insert_id($conn);
 }
 
 function fotos_da_denuncia(mysqli $conn, int $denuncia_id): array
 {
-    $stmt = mysqli_prepare($conn, 'SELECT * FROM fotos WHERE denuncia_id = ? ORDER BY id');
+    $stmt = preparar($conn, 'SELECT * FROM fotos WHERE denuncia_id = ? ORDER BY id');
     mysqli_stmt_bind_param($stmt, 'i', $denuncia_id);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_all(resultado($conn, $stmt), MYSQLI_ASSOC);
 }
 
 /** A foto com o autor e o status da sua denúncia (para conferir permissões). */
 function buscar_foto(mysqli $conn, int $foto_id): ?array
 {
-    $stmt = mysqli_prepare($conn, 'SELECT f.*, d.autor_id, d.status
+    $stmt = preparar($conn, 'SELECT f.*, d.autor_id, d.status
         FROM fotos f JOIN denuncias d ON d.id = f.denuncia_id WHERE f.id = ?');
     mysqli_stmt_bind_param($stmt, 'i', $foto_id);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_assoc(resultado($conn, $stmt));
 }
 
 /**
@@ -202,64 +238,61 @@ function travar_pendente_do_autor(mysqli $conn, int $id, int $autor_id, bool $pe
         ? "SELECT d.id, f.arquivo FROM fotos f JOIN denuncias d ON d.id = f.denuncia_id
            WHERE f.id = ? AND d.autor_id = ? AND d.status = 'pendente' FOR UPDATE"
         : "SELECT d.id FROM denuncias d WHERE d.id = ? AND d.autor_id = ? AND d.status = 'pendente' FOR UPDATE";
-    $stmt = mysqli_prepare($conn, $sql);
+    $stmt = preparar($conn, $sql);
     mysqli_stmt_bind_param($stmt, 'ii', $id, $autor_id);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_assoc(resultado($conn, $stmt));
 }
 
 /**
  * Troca o arquivo de uma foto: grava o novo e só depois apaga o antigo.
- * Retorna false (sem mexer em nada) se a denúncia não é mais pendente do autor.
+ * Devolve null quando deu certo, ou a mensagem para mostrar (sem mudar nada).
  */
-function trocar_foto(mysqli $conn, int $foto_id, int $autor_id, array $arquivo, ?callable $mover = null): bool
+function trocar_foto(mysqli $conn, int $foto_id, int $autor_id, array $arquivo, ?callable $mover = null): ?string
 {
-    mysqli_begin_transaction($conn);
-    $nome = null;
-    try {
-        $travada = travar_pendente_do_autor($conn, $foto_id, $autor_id, true);
-        if ($travada === null) {
-            mysqli_rollback($conn);
-            return false;
-        }
-        [$nome, $tipo] = gravar_arquivo($arquivo, $mover ?? 'move_uploaded_file');
-        $original = mb_substr(basename((string) $arquivo['name']), 0, 255);
-        $tamanho = (int) filesize(pasta_fotos() . '/' . $nome);
-        $stmt = mysqli_prepare($conn, 'UPDATE fotos SET arquivo = ?, nome_original = ?, tipo_mime = ?, tamanho_bytes = ?,
-            enviado_em = NOW() WHERE id = ?');
-        mysqli_stmt_bind_param($stmt, 'sssii', $nome, $original, $tipo, $tamanho, $foto_id);
-        mysqli_stmt_execute($stmt);
-        mysqli_commit($conn);
-    } catch (Throwable $erro) {
+    iniciar_transacao($conn);
+    $travada = travar_pendente_do_autor($conn, $foto_id, $autor_id, true);
+    if ($travada === null) {
         mysqli_rollback($conn);
-        if ($nome !== null) {
-            apagar_arquivo($nome); // o banco recusou: a foto antiga continua valendo
-        }
-        throw $erro;
+        return MSG_NAO_PODE_ALTERAR;
     }
+    // Prepara antes de copiar: se o banco falhar aqui, nenhum arquivo fica para trás.
+    $stmt = preparar($conn, 'UPDATE fotos SET arquivo = ?, nome_original = ?, tipo_mime = ?, tamanho_bytes = ?,
+        enviado_em = NOW() WHERE id = ?');
+    $gravado = gravar_arquivo($arquivo, $mover ?? 'move_uploaded_file');
+    if ($gravado === null) {
+        mysqli_rollback($conn);
+        return MSG_TROCA_FALHOU;
+    }
+    [$nome, $tipo] = $gravado;
+    $original = mb_substr(basename((string) $arquivo['name']), 0, 255);
+    $tamanho = (int) filesize(pasta_fotos() . '/' . $nome);
+    mysqli_stmt_bind_param($stmt, 'sssii', $nome, $original, $tipo, $tamanho, $foto_id);
+    if (!executar($stmt)) {
+        error_log('Fiscaliza.ai – banco recusou a troca: ' . mysqli_errno($conn) . ' ' . mysqli_error($conn));
+        mysqli_rollback($conn);
+        apagar_arquivo($nome); // o banco recusou: a foto antiga continua valendo
+        return MSG_TROCA_FALHOU;
+    }
+    confirmar_ou_apagar($conn, [$nome]);
     apagar_arquivo($travada['arquivo']);
-    return true;
+    return null;
 }
 
 /** Muda a legenda. Retorna false se a denúncia não é mais pendente do autor. */
 function salvar_legenda(mysqli $conn, int $foto_id, int $autor_id, ?string $legenda): bool
 {
     $legenda = legenda_limpa($legenda);
-    mysqli_begin_transaction($conn);
-    try {
-        if (travar_pendente_do_autor($conn, $foto_id, $autor_id, true) === null) {
-            mysqli_rollback($conn);
-            return false;
-        }
-        $stmt = mysqli_prepare($conn, 'UPDATE fotos SET legenda = ? WHERE id = ?');
-        mysqli_stmt_bind_param($stmt, 'si', $legenda, $foto_id);
-        mysqli_stmt_execute($stmt);
-        mysqli_commit($conn);
-        return true;
-    } catch (Throwable $erro) {
+    iniciar_transacao($conn);
+    if (travar_pendente_do_autor($conn, $foto_id, $autor_id, true) === null) {
         mysqli_rollback($conn);
-        throw $erro;
+        return false;
     }
+    $stmt = preparar($conn, 'UPDATE fotos SET legenda = ? WHERE id = ?');
+    mysqli_stmt_bind_param($stmt, 'si', $legenda, $foto_id);
+    executar_ou_parar($conn, $stmt);
+    confirmar_transacao($conn);
+    return true;
 }
 
 function remover_foto(mysqli $conn, int $foto_id): void
@@ -268,9 +301,9 @@ function remover_foto(mysqli $conn, int $foto_id): void
     if ($foto === null) {
         return;
     }
-    $stmt = mysqli_prepare($conn, 'DELETE FROM fotos WHERE id = ?');
+    $stmt = preparar($conn, 'DELETE FROM fotos WHERE id = ?');
     mysqli_stmt_bind_param($stmt, 'i', $foto_id);
-    mysqli_stmt_execute($stmt);
+    executar_ou_parar($conn, $stmt);
     apagar_arquivo($foto['arquivo']);
 }
 
@@ -287,59 +320,49 @@ function pode_remover_foto(array $denuncia, ?array $usuario): bool
 }
 
 /**
- * Salva várias fotos numa denúncia, tudo ou nada: se qualquer uma falhar, as
- * linhas são desfeitas (rollback), os arquivos já gravados são apagados e o
- * erro sobe para a página. Deve rodar dentro de uma transação aberta.
+ * Salva várias fotos numa denúncia, tudo ou nada, dentro de uma transação já
+ * aberta: se qualquer uma falhar, desfaz tudo (rollback), apaga os arquivos já
+ * copiados e devolve false. Se todas entrarem, confirma e devolve true.
  */
-function salvar_fotos_ou_desfazer(mysqli $conn, int $denuncia_id, array $arquivos, ?callable $mover): void
+function salvar_fotos_ou_desfazer(mysqli $conn, int $denuncia_id, array $arquivos, ?callable $mover): bool
 {
     $existentes = array_column(fotos_da_denuncia($conn, $denuncia_id), 'arquivo');
-    try {
-        foreach ($arquivos as $arquivo) {
-            salvar_foto($conn, $denuncia_id, $arquivo, null, $mover);
+    foreach ($arquivos as $arquivo) {
+        if (salvar_foto($conn, $denuncia_id, $arquivo, null, $mover) === 0) {
+            $novos = array_diff(array_column(fotos_da_denuncia($conn, $denuncia_id), 'arquivo'), $existentes);
+            mysqli_rollback($conn);
+            apagar_arquivos($novos);
+            return false;
         }
-        mysqli_commit($conn);
-    } catch (Throwable $erro) {
-        $novos = array_diff(array_column(fotos_da_denuncia($conn, $denuncia_id), 'arquivo'), $existentes);
-        mysqli_rollback($conn);
-        array_map('apagar_arquivo', $novos);
-        throw $erro;
     }
-}
-
-/** Cria a denúncia já com as fotos: se algo falhar, não fica nem a denúncia nem arquivo. */
-function criar_denuncia_com_fotos(mysqli $conn, array $limpos, int $autor_id, array $arquivos,
-                                  ?callable $mover = null): int
-{
-    mysqli_begin_transaction($conn);
-    try {
-        $id = inserir_denuncia($conn, $limpos, $autor_id);
-    } catch (Throwable $erro) {
-        mysqli_rollback($conn);
-        throw $erro;
-    }
-    salvar_fotos_ou_desfazer($conn, $id, $arquivos, $mover);
-    return $id;
+    confirmar_ou_apagar($conn, array_diff(array_column(fotos_da_denuncia($conn, $denuncia_id), 'arquivo'), $existentes));
+    return true;
 }
 
 /**
- * Acrescenta fotos a uma denúncia, tudo ou nada. Retorna false (sem gravar nada)
- * se a denúncia não é mais pendente do autor.
+ * Cria a denúncia já com as fotos. Devolve o id, ou 0 se algo falhar
+ * (nesse caso não fica nem a denúncia nem arquivo).
  */
-function adicionar_fotos(mysqli $conn, int $denuncia_id, int $autor_id, array $arquivos, ?callable $mover = null): bool
+function criar_denuncia_com_fotos(mysqli $conn, array $limpos, int $autor_id, array $arquivos,
+                                  ?callable $mover = null): int
 {
-    mysqli_begin_transaction($conn);
-    try {
-        if (travar_pendente_do_autor($conn, $denuncia_id, $autor_id) === null) {
-            mysqli_rollback($conn);
-            return false;
-        }
-    } catch (Throwable $erro) {
+    iniciar_transacao($conn);
+    $id = inserir_denuncia($conn, $limpos, $autor_id);
+    return salvar_fotos_ou_desfazer($conn, $id, $arquivos, $mover) ? $id : 0;
+}
+
+/**
+ * Acrescenta fotos a uma denúncia, tudo ou nada. Devolve null quando deu certo,
+ * ou a mensagem para mostrar (denúncia que não é mais pendente do autor, ou falha).
+ */
+function adicionar_fotos(mysqli $conn, int $denuncia_id, int $autor_id, array $arquivos, ?callable $mover = null): ?string
+{
+    iniciar_transacao($conn);
+    if (travar_pendente_do_autor($conn, $denuncia_id, $autor_id) === null) {
         mysqli_rollback($conn);
-        throw $erro;
+        return MSG_NAO_PODE_ALTERAR;
     }
-    salvar_fotos_ou_desfazer($conn, $denuncia_id, $arquivos, $mover);
-    return true;
+    return salvar_fotos_ou_desfazer($conn, $denuncia_id, $arquivos, $mover) ? null : MSG_FOTOS_FALHARAM;
 }
 
 /**
@@ -349,13 +372,13 @@ function adicionar_fotos(mysqli $conn, int $denuncia_id, int $autor_id, array $a
 function excluir_denuncia_pendente(mysqli $conn, int $id, int $autor_id): bool
 {
     $arquivos = array_column(fotos_da_denuncia($conn, $id), 'arquivo');
-    $stmt = mysqli_prepare($conn, "DELETE FROM denuncias WHERE id = ? AND autor_id = ? AND status = 'pendente'");
+    $stmt = preparar($conn, "DELETE FROM denuncias WHERE id = ? AND autor_id = ? AND status = 'pendente'");
     mysqli_stmt_bind_param($stmt, 'ii', $id, $autor_id);
-    mysqli_stmt_execute($stmt);
+    executar_ou_parar($conn, $stmt);
     if (mysqli_stmt_affected_rows($stmt) === 0) {
         return false;
     }
-    array_map('apagar_arquivo', $arquivos);
+    apagar_arquivos($arquivos);
     return true;
 }
 
@@ -363,8 +386,8 @@ function excluir_denuncia_pendente(mysqli $conn, int $id, int $autor_id): bool
 function excluir_denuncia(mysqli $conn, int $id): void
 {
     $arquivos = array_column(fotos_da_denuncia($conn, $id), 'arquivo');
-    $stmt = mysqli_prepare($conn, 'DELETE FROM denuncias WHERE id = ?');
+    $stmt = preparar($conn, 'DELETE FROM denuncias WHERE id = ?');
     mysqli_stmt_bind_param($stmt, 'i', $id);
-    mysqli_stmt_execute($stmt);
-    array_map('apagar_arquivo', $arquivos);
+    executar_ou_parar($conn, $stmt);
+    apagar_arquivos($arquivos);
 }

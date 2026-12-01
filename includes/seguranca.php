@@ -91,10 +91,10 @@ function sincronizar_sessao(mysqli $conn): ?array
     if ($usuario === null) {
         return null;
     }
-    $stmt = mysqli_prepare($conn, 'SELECT nome, nivel, ativo FROM usuarios WHERE id = ?');
+    $stmt = preparar($conn, 'SELECT nome, nivel, ativo FROM usuarios WHERE id = ?');
     mysqli_stmt_bind_param($stmt, 'i', $usuario['id']);
-    mysqli_stmt_execute($stmt);
-    $linha = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    executar_ou_parar($conn, $stmt);
+    $linha = mysqli_fetch_assoc(resultado($conn, $stmt));
 
     if ($linha === null || (int) $linha['ativo'] !== 1) {
         unset($_SESSION['usuario'], $_SESSION['csrf']);

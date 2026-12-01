@@ -39,7 +39,12 @@ function paginacao(int $total, int $por_pagina, mixed $pedida): array
 /** URL da página atual trocando alguns parâmetros (null remove o parâmetro). */
 function url_com(array $trocas): string
 {
-    $parametros = array_filter(array_merge($_GET, $trocas), fn($valor) => $valor !== null && !is_array($valor));
+    $parametros = [];
+    foreach (array_merge($_GET, $trocas) as $nome => $valor) {
+        if ($valor !== null && !is_array($valor)) { // null remove; listas vindas da URL são ignoradas
+            $parametros[$nome] = $valor;
+        }
+    }
     $caminho = strtok($_SERVER['REQUEST_URI'] ?? '', '?') ?: '';
     return $caminho . ($parametros ? '?' . http_build_query($parametros) : '');
 }
@@ -61,6 +66,15 @@ function link_ordenar(string $chave, string $rotulo, array $ordem_atual): string
         . e($rotulo) . $seta . '</a></th>';
 }
 
+/** Um item (link) da navegação de páginas. */
+function item_paginacao(int $pagina, string $texto, bool $ativo = false, bool $desabilitado = false): string
+{
+    $classe = 'page-item' . ($ativo ? ' active' : '') . ($desabilitado ? ' disabled' : '');
+    $aria = $ativo ? ' aria-current="page"' : '';
+    return '<li class="' . $classe . '"><a class="page-link" href="' . e(url_com(['pagina' => $pagina])) . '"'
+        . $aria . '>' . e($texto) . '</a></li>';
+}
+
 /** Navegação de páginas do Bootstrap (vazia quando só há uma página). */
 function html_paginacao(array $paginacao): string
 {
@@ -68,22 +82,15 @@ function html_paginacao(array $paginacao): string
         return '';
     }
     $atual = $paginacao['pagina'];
-    $item = function (int $pagina, string $texto, bool $ativo = false, bool $desabilitado = false): string {
-        $classe = 'page-item' . ($ativo ? ' active' : '') . ($desabilitado ? ' disabled' : '');
-        $aria = $ativo ? ' aria-current="page"' : '';
-        return '<li class="' . $classe . '"><a class="page-link" href="' . e(url_com(['pagina' => $pagina])) . '"'
-            . $aria . '>' . e($texto) . '</a></li>';
-    };
-
-    $html = $item($atual - 1, 'Anterior', false, $atual === 1);
+    $html = item_paginacao($atual - 1, 'Anterior', false, $atual === 1);
     for ($p = 1; $p <= $paginacao['paginas']; $p++) {
         // Mostra a primeira, a última e duas de cada lado da atual.
         if ($p === 1 || $p === $paginacao['paginas'] || abs($p - $atual) <= 2) {
-            $html .= $item($p, (string) $p, $p === $atual);
+            $html .= item_paginacao($p, (string) $p, $p === $atual);
         } elseif (abs($p - $atual) === 3) {
             $html .= '<li class="page-item disabled"><span class="page-link">…</span></li>';
         }
     }
-    $html .= $item($atual + 1, 'Próxima', false, $atual === $paginacao['paginas']);
+    $html .= item_paginacao($atual + 1, 'Próxima', false, $atual === $paginacao['paginas']);
     return '<nav aria-label="Páginas"><ul class="pagination justify-content-center">' . $html . '</ul></nav>';
 }

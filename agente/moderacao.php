@@ -19,12 +19,22 @@ $filtros = [
 ];
 $filtrando = $filtros['busca'] !== '' || $filtros['categoria_id'] || $filtros['bairro_id'] || $filtros['prioridade'];
 
-// Pendentes: quem esperou mais vem primeiro. Demais abas: urgente primeiro.
+// "Ordenar por": cada opção é "coluna-sentido". Pendentes: quem esperou mais vem
+// primeiro. Demais abas: urgente primeiro.
+$opcoes_ordem = $pendentes
+    ? ['enviada-asc' => 'Mais antigas primeiro', 'enviada-desc' => 'Mais novas primeiro']
+    : ['prioridade-asc' => 'Mais urgentes primeiro', 'prioridade-desc' => 'Menos urgentes primeiro',
+       'enviada-asc' => 'Mais antigas primeiro', 'enviada-desc' => 'Mais novas primeiro',
+       'responsavel-asc' => 'Responsável (A–Z)'];
+$opcoes_ordem += ['bairro-asc' => 'Bairro (A–Z)', 'categoria-asc' => 'Tipo de problema (A–Z)',
+    'titulo-asc' => 'Título (A–Z)', 'autor-asc' => 'Quem enviou (A–Z)'];
+$pedida = isset($opcoes_ordem[get_texto('ordenar')]) ? explode('-', get_texto('ordenar')) : [null, null];
 $ordem = ordenacao(
     ['titulo' => 'd.titulo', 'categoria' => 'c.nome', 'bairro' => 'b.nome', 'autor' => 'a.nome',
      'enviada' => 'd.criado_em', 'prioridade' => SQL_ORDEM_PRIORIDADE, 'responsavel' => 'g.nome'],
-    $pendentes ? 'enviada' : 'prioridade', $_GET['ordem'] ?? null, $_GET['dir'] ?? null, 'asc'
+    $pendentes ? 'enviada' : 'prioridade', $pedida[0], $pedida[1], 'asc'
 );
+$ordem_atual = $ordem['chave'] . '-' . $ordem['dir'];
 $resumo = resumo_fila($conn);
 $total = contar_fila($conn, $status, $filtros);
 $paginas = paginacao($total, 20, $_GET['pagina'] ?? 1);
@@ -33,29 +43,34 @@ $denuncias = listar_fila($conn, $status, $filtros, $ordem, $paginas);
 $categorias = opcoes_ativas($conn, 'categorias', $filtros['categoria_id']);
 $bairros = opcoes_ativas($conn, 'bairros', $filtros['bairro_id']);
 
-$rotulos_abas = ['pendente' => 'Pendentes', 'aberta' => 'Abertas', 'em_andamento' => 'Em andamento',
-    'resolvida' => 'Resolvidas', 'rejeitada' => 'Rejeitadas'];
+$rotulos_abas = ['pendente' => 'Esperando avaliação', 'aberta' => 'Publicadas', 'em_andamento' => 'Sendo resolvidas',
+    'resolvida' => 'Resolvidas', 'rejeitada' => 'Recusadas'];
 
-$titulo_pagina = 'Moderação';
+$titulo_pagina = 'Avaliar denúncias';
 require __DIR__ . '/../includes/cabecalho.php';
 ?>
 
 <div class="admin-topo">
     <div>
-        <h1>Moderação</h1>
-        <p class="admin-contagem">
-            <?= $resumo['pendente'] === 0 ? 'Nenhuma denúncia aguardando avaliação.'
-                : ($resumo['pendente'] === 1 ? '1 denúncia aguardando avaliação.' : $resumo['pendente'] . ' denúncias aguardando avaliação.') ?>
-        </p>
+        <h1>Avaliar denúncias</h1>
+        <p class="admin-contagem">Confira se cada denúncia é verdadeira antes de publicar.
+            Ordem agora: <?= e(mb_strtolower($opcoes_ordem[$ordem_atual] ?? '')) ?>.</p>
     </div>
 </div>
 
-<nav aria-label="Status das denúncias">
-    <ul class="nav nav-tabs abas-fila">
+<div class="resumo-fila">
+    <div><strong><?= $resumo['pendente'] ?></strong> esperando avaliação</div>
+    <div><strong><?= $resumo['aberta'] ?></strong> publicadas, ainda sem início</div>
+    <div><strong><?= $resumo['em_andamento'] ?></strong> sendo resolvidas</div>
+    <div><strong><?= $resumo['resolvida'] ?></strong> resolvidas</div>
+</div>
+
+<nav aria-label="Situação das denúncias">
+    <ul class="abas-fila">
         <?php foreach (STATUS_FILA as $aba): ?>
-            <li class="nav-item">
-                <a class="nav-link<?= $aba === $status ? ' active' : '' ?>"<?= $aba === $status ? ' aria-current="page"' : '' ?>
-                   href="<?= e(url_com(['status' => $aba, 'pagina' => null, 'ordem' => null, 'dir' => null, 'prioridade' => null])) ?>">
+            <li>
+                <a class="aba-fila<?= $aba === $status ? ' ativa' : '' ?>"<?= $aba === $status ? ' aria-current="page"' : '' ?>
+                   href="<?= e(url_com(['status' => $aba, 'pagina' => null, 'ordem' => null, 'dir' => null, 'ordenar' => null, 'prioridade' => null])) ?>">
                     <?= e($rotulos_abas[$aba]) ?>
                     <span class="contagem-aba<?= $aba === 'pendente' && $resumo[$aba] > 0 ? ' contagem-alerta' : '' ?>"><?= $resumo[$aba] ?></span>
                 </a>
@@ -67,13 +82,13 @@ require __DIR__ . '/../includes/cabecalho.php';
 <form class="filtros-denuncias filtros-fila" method="get" role="search">
     <input type="hidden" name="status" value="<?= e($status) ?>">
     <div>
-        <label class="form-label" for="busca">Buscar</label>
-        <input class="form-control" type="search" id="busca" name="busca" value="<?= e($filtros['busca']) ?>" placeholder="Título ou descrição">
+        <label class="form-label" for="busca">Procurar</label>
+        <input class="form-control" type="search" id="busca" name="busca" value="<?= e($filtros['busca']) ?>" placeholder="Palavra no título ou na descrição">
     </div>
     <div>
-        <label class="form-label" for="categoria">Categoria</label>
+        <label class="form-label" for="categoria">Tipo de problema</label>
         <select class="form-select" id="categoria" name="categoria">
-            <option value="">Todas</option>
+            <option value="">Todos os tipos</option>
             <?php foreach ($categorias as $id => $nome): ?>
                 <option value="<?= (int) $id ?>"<?= $filtros['categoria_id'] === $id ? ' selected' : '' ?>><?= e($nome) ?></option>
             <?php endforeach; ?>
@@ -82,7 +97,7 @@ require __DIR__ . '/../includes/cabecalho.php';
     <div>
         <label class="form-label" for="bairro">Bairro</label>
         <select class="form-select" id="bairro" name="bairro">
-            <option value="">Todos</option>
+            <option value="">Todos os bairros</option>
             <?php foreach ($bairros as $id => $nome): ?>
                 <option value="<?= (int) $id ?>"<?= $filtros['bairro_id'] === $id ? ' selected' : '' ?>><?= e($nome) ?></option>
             <?php endforeach; ?>
@@ -90,7 +105,7 @@ require __DIR__ . '/../includes/cabecalho.php';
     </div>
     <?php if (!$pendentes): ?>
         <div>
-            <label class="form-label" for="prioridade">Prioridade</label>
+            <label class="form-label" for="prioridade">Urgência</label>
             <select class="form-select" id="prioridade" name="prioridade">
                 <option value="">Todas</option>
                 <?php foreach (PRIORIDADES as $p): ?>
@@ -99,6 +114,14 @@ require __DIR__ . '/../includes/cabecalho.php';
             </select>
         </div>
     <?php endif; ?>
+    <div>
+        <label class="form-label" for="ordenar">Ordenar por</label>
+        <select class="form-select" id="ordenar" name="ordenar">
+            <?php foreach ($opcoes_ordem as $valor => $rotulo): ?>
+                <option value="<?= e($valor) ?>"<?= $valor === $ordem_atual ? ' selected' : '' ?>><?= e($rotulo) ?></option>
+            <?php endforeach; ?>
+        </select>
+    </div>
     <div class="filtros-botoes">
         <button class="btn btn-outline-secondary" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i> Filtrar</button>
         <?php if ($filtrando): ?><a class="btn btn-link" href="/fiscaliza/agente/moderacao.php?status=<?= e($status) ?>">Limpar</a><?php endif; ?>
@@ -107,52 +130,47 @@ require __DIR__ . '/../includes/cabecalho.php';
 
 <?php if (!$denuncias): ?>
     <div class="vazio">
-        <?= $pendentes && !$filtrando ? 'Nenhuma denúncia aguardando avaliação.' : 'Nenhuma denúncia com esses filtros.' ?>
+        <?= $pendentes && !$filtrando ? 'Nenhuma denúncia esperando avaliação. Tudo em dia!' : 'Nenhuma denúncia com esses filtros.' ?>
     </div>
 <?php else: ?>
     <p class="admin-contagem"><?= $total ?> <?= $total === 1 ? 'denúncia' : 'denúncias' ?> nesta aba<?= $filtrando ? ' com esses filtros' : '' ?></p>
-    <div class="table-responsive">
-    <table class="table align-middle tabela-admin">
-        <thead><tr>
-            <?= link_ordenar('titulo', 'Título', $ordem) ?>
-            <?= link_ordenar('categoria', 'Categoria', $ordem) ?>
-            <?= link_ordenar('bairro', 'Bairro', $ordem) ?>
-            <?= link_ordenar('autor', 'Enviada por', $ordem) ?>
-            <?= link_ordenar('enviada', 'Enviada em', $ordem) ?>
-            <?php if (!$pendentes): ?>
-                <?= link_ordenar('prioridade', 'Prioridade', $ordem) ?>
-                <?= link_ordenar('responsavel', 'Responsável', $ordem) ?>
-            <?php endif; ?>
-            <th scope="col" class="text-end">Ação</th>
-        </tr></thead>
-        <tbody>
+    <ul class="lista-casos">
         <?php foreach ($denuncias as $d): ?>
             <?php $propria = (int) $d['autor_id'] === (int) $eu['id']; ?>
-            <tr>
-                <td>
-                    <a class="link-titulo" href="/fiscaliza/denuncias/ver.php?id=<?= (int) $d['id'] ?>"><?= e($d['titulo']) ?></a>
-                    <?php if ((int) $d['total_fotos'] > 0): ?>
-                        <span class="texto-apoio ms-1" title="Fotos"><i class="bi bi-camera" aria-hidden="true"></i> <?= (int) $d['total_fotos'] ?></span>
-                    <?php endif; ?>
-                    <?php if ($propria): ?><div><span class="badge badge-inativo">Sua denúncia</span></div><?php endif; ?>
-                </td>
-                <td><?= e($d['categoria']) ?></td>
-                <td><?= e($d['bairro']) ?></td>
-                <td><?= e($d['autor_nome']) ?></td>
-                <td><?= e(formatar_data($d['criado_em'])) ?></td>
-                <?php if (!$pendentes): ?>
-                    <td><span class="selo-prioridade selo-prioridade-<?= e($d['prioridade']) ?>"><?= e(rotulo_prioridade($d['prioridade'])) ?></span></td>
-                    <td><?= $d['agente_nome'] !== null ? e($d['agente_nome']) : '<span class="texto-apoio">—</span>' ?></td>
+            <li class="caso">
+                <?php if ($d['capa']): ?>
+                    <img class="caso-foto" src="<?= e(url_foto($d['capa'])) ?>" alt="" loading="lazy">
+                <?php else: ?>
+                    <div class="caso-foto caso-foto-vazia" aria-hidden="true"><i class="bi bi-<?= e($d['icone'] ?? 'tag') ?>"></i></div>
                 <?php endif; ?>
-                <td class="acoes-linha">
-                    <a class="btn btn-sm <?= $pendentes && !$propria ? 'btn-laranja' : 'btn-outline-secondary' ?>"
-                       href="/fiscaliza/denuncias/ver.php?id=<?= (int) $d['id'] ?>#moderacao"><?= $pendentes && !$propria ? 'Avaliar' : 'Abrir' ?></a>
-                </td>
-            </tr>
+                <div class="caso-texto">
+                    <p class="caso-meta">
+                        <span><i class="bi bi-<?= e($d['icone'] ?? 'tag') ?>" aria-hidden="true"></i> <?= e($d['categoria']) ?></span>
+                        <span><i class="bi bi-geo-alt" aria-hidden="true"></i> <?= e($d['bairro']) ?></span>
+                        <?php if ($pendentes): ?>
+                            <span class="caso-espera"><i class="bi bi-clock-history" aria-hidden="true"></i> <?= e(dias_esperando($d['criado_em'])) ?></span>
+                        <?php else: ?>
+                            <span class="selo-prioridade selo-prioridade-<?= e($d['prioridade']) ?>">Urgência <?= e(mb_strtolower(rotulo_prioridade($d['prioridade']))) ?></span>
+                        <?php endif; ?>
+                    </p>
+                    <h2 class="caso-titulo" id="caso-<?= (int) $d['id'] ?>"><a href="/fiscaliza/denuncias/ver.php?id=<?= (int) $d['id'] ?>"><?= e($d['titulo']) ?></a></h2>
+                    <p class="caso-meta">
+                        <span>Enviada por <?= e($d['autor_nome']) ?> em <?= e(formatar_data($d['criado_em'])) ?></span>
+                        <span><i class="bi bi-images" aria-hidden="true"></i> <?= (int) $d['total_fotos'] === 0 ? 'Sem fotos' : ((int) $d['total_fotos'] === 1 ? '1 foto' : (int) $d['total_fotos'] . ' fotos') ?></span>
+                        <?php if (!$pendentes): ?>
+                            <span>Responsável: <?= $d['agente_nome'] !== null ? e($d['agente_nome']) : 'ninguém ainda' ?></span>
+                        <?php endif; ?>
+                        <?php if ($propria): ?><span class="badge badge-inativo">Sua denúncia</span><?php endif; ?>
+                    </p>
+                </div>
+                <a class="btn <?= $pendentes && !$propria ? 'btn-laranja' : 'btn-outline-secondary' ?>"
+                   aria-describedby="caso-<?= (int) $d['id'] ?>" href="/fiscaliza/denuncias/ver.php?id=<?= (int) $d['id'] ?>#moderacao">
+                    <i class="bi bi-<?= $pendentes && !$propria ? 'search' : 'box-arrow-up-right' ?>" aria-hidden="true"></i>
+                    <?= $pendentes && !$propria ? 'Avaliar' : 'Abrir' ?>
+                </a>
+            </li>
         <?php endforeach; ?>
-        </tbody>
-    </table>
-    </div>
+    </ul>
     <?= html_paginacao($paginas) ?>
 <?php endif; ?>
 

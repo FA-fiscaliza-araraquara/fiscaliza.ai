@@ -43,21 +43,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$categorias = opcoes_ativas($conn, 'categorias', (int) $denuncia['categoria_id']);
+$tipos = tipos_de_problema($conn, (int) $denuncia['categoria_id']);
 $bairros = opcoes_ativas($conn, 'bairros', (int) $denuncia['bairro_id']);
 $erros_fotos = [];
 $tinha_fotos = false;
 $com_fotos = false;
 $texto_botao = 'Salvar alterações';
+$nota_envio = 'Você pode alterar a denúncia até um agente avaliá-la. Para mexer nas fotos, use a página da denúncia.';
 
 $titulo_pagina = 'Editar denúncia';
 require __DIR__ . '/../includes/cabecalho.php';
 ?>
 
-<div class="conta-cartao cartao-denuncia-form">
+<div class="pagina-denunciar">
     <a class="voltar" href="/fiscaliza/denuncias/ver.php?id=<?= $id ?>"><i class="bi bi-arrow-left" aria-hidden="true"></i> Voltar para a denúncia</a>
     <h1>Editar denúncia</h1>
-    <p class="conta-subtitulo">Você pode alterar a denúncia até um agente avaliá-la. Para mexer nas fotos, use a página da denúncia.</p>
+    <p class="conta-subtitulo">Mude o que precisar e salve. As fotos ficam na página da denúncia.</p>
     <?php require __DIR__ . '/../includes/form_denuncia.php'; ?>
 </div>
 

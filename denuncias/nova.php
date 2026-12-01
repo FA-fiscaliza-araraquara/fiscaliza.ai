@@ -29,30 +29,29 @@ if (envio_grande_demais($_SERVER, $_POST)) {
 
     // Só grava se os campos E as fotos estiverem certos.
     if (!$erros && !$erros_fotos) {
-        try {
-            $id = criar_denuncia_com_fotos($conn, $validacao['limpos'], usuario_logado()['id'], $fotos);
+        $id = criar_denuncia_com_fotos($conn, $validacao['limpos'], usuario_logado()['id'], $fotos);
+        if ($id > 0) {
             flash_definir('success', 'Denúncia enviada! Ela aparece para todos depois que um agente aprovar.');
             redirecionar('/fiscaliza/denuncias/ver.php?id=' . $id);
-        } catch (Throwable $erro) {
-            // Nada foi gravado (nem a denúncia nem as fotos): o cidadão pode tentar de novo.
-            error_log('Fiscaliza.ai: falha ao salvar denúncia: ' . $erro->getMessage());
-            $erros_fotos[] = 'Não foi possível salvar a denúncia com as fotos. Tente de novo.';
         }
+        // 0: nada foi gravado (nem a denúncia nem as fotos), o cidadão pode tentar de novo.
+        $erros_fotos[] = 'Não foi possível salvar a denúncia com as fotos. Tente de novo.';
     }
 }
 
-$categorias = opcoes_ativas($conn, 'categorias');
+$tipos = tipos_de_problema($conn);
 $bairros = opcoes_ativas($conn, 'bairros');
 $com_fotos = true;
 $texto_botao = 'Enviar denúncia';
+$nota_envio = 'Um agente da prefeitura vai conferir antes de publicar. Você acompanha tudo em "Minhas denúncias".';
 
-$titulo_pagina = 'Nova denúncia';
+$titulo_pagina = 'Denunciar um problema';
 require __DIR__ . '/../includes/cabecalho.php';
 ?>
 
-<div class="conta-cartao cartao-denuncia-form">
-    <h1>Nova denúncia</h1>
-    <p class="conta-subtitulo">Um agente confere cada denúncia antes de publicá-la. Você acompanha tudo em "Minhas denúncias".</p>
+<div class="pagina-denunciar">
+    <h1>Denunciar um problema</h1>
+    <p class="conta-subtitulo">São 3 passos. Os campos com "opcional" você pode deixar em branco.</p>
     <?php require __DIR__ . '/../includes/form_denuncia.php'; ?>
 </div>
 

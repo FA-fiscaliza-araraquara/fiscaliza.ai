@@ -87,19 +87,19 @@ function erros_senha(string $senha, string $confirmacao): array
 function email_existe(mysqli $conn, string $email): bool
 {
     $email = normalizar_email($email);
-    $stmt = mysqli_prepare($conn, 'SELECT 1 FROM usuarios WHERE email = ?');
+    $stmt = preparar($conn, 'SELECT 1 FROM usuarios WHERE email = ?');
     mysqli_stmt_bind_param($stmt, 's', $email);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_row(mysqli_stmt_get_result($stmt)) !== null;
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_row(resultado($conn, $stmt)) !== null;
 }
 
 function cpf_existe(mysqli $conn, string $cpf): bool
 {
     $cpf = somente_digitos($cpf);
-    $stmt = mysqli_prepare($conn, 'SELECT 1 FROM usuarios WHERE cpf = ?');
+    $stmt = preparar($conn, 'SELECT 1 FROM usuarios WHERE cpf = ?');
     mysqli_stmt_bind_param($stmt, 's', $cpf);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_row(mysqli_stmt_get_result($stmt)) !== null;
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_row(resultado($conn, $stmt)) !== null;
 }
 
 /**
@@ -110,18 +110,16 @@ function cpf_existe(mysqli $conn, string $cpf): bool
 function criar_usuario(mysqli $conn, array $limpos, string $senha, string $nivel = 'cidadao'): int
 {
     $hash = gerar_hash_senha($limpos['email'], $senha);
-    $stmt = mysqli_prepare($conn, 'INSERT INTO usuarios
+    $stmt = preparar($conn, 'INSERT INTO usuarios
         (nome, sobrenome, cpf, email, data_nascimento, senha_hash, nivel)
         VALUES (?, ?, ?, ?, ?, ?, ?)');
     mysqli_stmt_bind_param($stmt, 'sssssss', $limpos['nome'], $limpos['sobrenome'], $limpos['cpf'],
         $limpos['email'], $limpos['data_nascimento'], $hash, $nivel);
-    try {
-        mysqli_stmt_execute($stmt);
-    } catch (mysqli_sql_exception $erro) {
-        if ($erro->getCode() === 1062) { // chave única duplicada
+    if (!executar($stmt)) {
+        if (mysqli_errno($conn) === ERRO_DUPLICADO) { // e-mail ou CPF repetido
             return 0;
         }
-        throw $erro;
+        falha_banco($conn, 'criar_usuario');
     }
     return (int) mysqli_insert_id($conn);
 }
@@ -133,10 +131,10 @@ function criar_usuario(mysqli $conn, array $limpos, string $senha, string $nivel
 function autenticar(mysqli $conn, string $email, string $senha): array
 {
     $email = normalizar_email($email);
-    $stmt = mysqli_prepare($conn, 'SELECT id, nome, nivel, senha_hash, ativo FROM usuarios WHERE email = ?');
+    $stmt = preparar($conn, 'SELECT id, nome, nivel, senha_hash, ativo FROM usuarios WHERE email = ?');
     mysqli_stmt_bind_param($stmt, 's', $email);
-    mysqli_stmt_execute($stmt);
-    $linha = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    executar_ou_parar($conn, $stmt);
+    $linha = mysqli_fetch_assoc(resultado($conn, $stmt));
 
     if ($linha === null || !verificar_senha($email, $senha, $linha['senha_hash'])) {
         return ['usuario' => null, 'erro' => 'E-mail ou senha incorretos.'];
@@ -205,27 +203,27 @@ function validar_edicao_usuario(array $dados, bool $propria_conta, array $atual)
 /** Grava a edição. A nova senha (se houver) usa o e-mail atual como sal. */
 function atualizar_usuario(mysqli $conn, int $id, array $limpos, ?string $nova_senha): void
 {
-    $stmt = mysqli_prepare($conn, 'UPDATE usuarios SET nome = ?, sobrenome = ?, nivel = ?, ativo = ? WHERE id = ?');
+    $stmt = preparar($conn, 'UPDATE usuarios SET nome = ?, sobrenome = ?, nivel = ?, ativo = ? WHERE id = ?');
     mysqli_stmt_bind_param($stmt, 'sssii', $limpos['nome'], $limpos['sobrenome'], $limpos['nivel'], $limpos['ativo'], $id);
-    mysqli_stmt_execute($stmt);
+    executar_ou_parar($conn, $stmt);
 
     if ($nova_senha !== null && $nova_senha !== '') {
         $usuario = buscar_usuario($conn, $id);
         $hash = gerar_hash_senha($usuario['email'], $nova_senha);
-        $stmt = mysqli_prepare($conn, 'UPDATE usuarios SET senha_hash = ? WHERE id = ?');
+        $stmt = preparar($conn, 'UPDATE usuarios SET senha_hash = ? WHERE id = ?');
         mysqli_stmt_bind_param($stmt, 'si', $hash, $id);
-        mysqli_stmt_execute($stmt);
+        executar_ou_parar($conn, $stmt);
     }
 }
 
 /** Dados do usuário, sem o hash da senha. */
 function buscar_usuario(mysqli $conn, int $id): ?array
 {
-    $stmt = mysqli_prepare($conn, 'SELECT id, nome, sobrenome, cpf, email, data_nascimento, nivel, ativo, criado_em
+    $stmt = preparar($conn, 'SELECT id, nome, sobrenome, cpf, email, data_nascimento, nivel, ativo, criado_em
         FROM usuarios WHERE id = ?');
     mysqli_stmt_bind_param($stmt, 'i', $id);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_assoc(resultado($conn, $stmt));
 }
 
 /** WHERE comum à lista e à contagem: busca em nome completo e e-mail; nível opcional. */
@@ -247,7 +245,7 @@ function listar_usuarios(mysqli $conn, string $busca, ?string $nivel, array $ord
 {
     [$where, $tipos, $valores] = filtro_usuarios($busca, $nivel);
     // A contagem vem de uma subconsulta: funciona também com ONLY_FULL_GROUP_BY.
-    $stmt = mysqli_prepare($conn, "SELECT u.id, u.nome, u.sobrenome, u.cpf, u.email, u.nivel, u.ativo, u.criado_em,
+    $stmt = preparar($conn, "SELECT u.id, u.nome, u.sobrenome, u.cpf, u.email, u.nivel, u.ativo, u.criado_em,
             COALESCE(d.total, 0) AS total_denuncias
         FROM usuarios u
         LEFT JOIN (SELECT autor_id, COUNT(*) AS total FROM denuncias GROUP BY autor_id) d
@@ -258,15 +256,15 @@ function listar_usuarios(mysqli $conn, string $busca, ?string $nivel, array $ord
     $valores[] = $paginacao['limite'];
     $valores[] = $paginacao['offset'];
     mysqli_stmt_bind_param($stmt, $tipos . 'ii', ...$valores);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_all(resultado($conn, $stmt), MYSQLI_ASSOC);
 }
 
 function contar_usuarios(mysqli $conn, string $busca, ?string $nivel): int
 {
     [$where, $tipos, $valores] = filtro_usuarios($busca, $nivel);
-    $stmt = mysqli_prepare($conn, "SELECT COUNT(*) FROM usuarios u WHERE $where");
+    $stmt = preparar($conn, "SELECT COUNT(*) FROM usuarios u WHERE $where");
     mysqli_stmt_bind_param($stmt, $tipos, ...$valores);
-    mysqli_stmt_execute($stmt);
-    return (int) mysqli_fetch_row(mysqli_stmt_get_result($stmt))[0];
+    executar_ou_parar($conn, $stmt);
+    return (int) mysqli_fetch_row(resultado($conn, $stmt))[0];
 }

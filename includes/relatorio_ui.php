@@ -60,7 +60,13 @@ function texto_periodo(array $periodo): string
 /** Os filtros ativos como etiquetas, para a tela e para a impressão. */
 function resumo_filtros(array $partes): string
 {
-    $partes = array_values(array_filter($partes, fn($p) => $p !== '' && $p !== null));
+    $ativas = [];
+    foreach ($partes as $parte) {
+        if ($parte !== '' && $parte !== null) {
+            $ativas[] = $parte;
+        }
+    }
+    $partes = $ativas;
     if (!$partes) {
         return '<p class="resumo-filtros">Sem filtros: todos os registros.</p>';
     }

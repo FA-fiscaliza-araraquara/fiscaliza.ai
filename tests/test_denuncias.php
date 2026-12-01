@@ -41,6 +41,22 @@ teste('ultimas_so_publicas_e_ordenadas', count($ultimas) === 2
 
 teste('rotulo_status', iguais('Em andamento', rotulo_status('em_andamento')));
 
+// Etapa 7: linguagem simples e selo com cor + ícone + texto.
+teste('rotulo_status_linguagem_simples',
+    iguais('Aguardando avaliação', rotulo_status('pendente'))
+    && iguais('Publicada', rotulo_status('aberta'))
+    && iguais('Em andamento', rotulo_status('em_andamento'))
+    && iguais('Resolvida', rotulo_status('resolvida'))
+    && iguais('Recusada', rotulo_status('rejeitada')));
+
+$selo = selo_status('resolvida');
+teste('selo_status_cor_icone_texto',
+    str_contains($selo, 'badge-status-resolvida')
+    && str_contains($selo, 'bi-check-circle')
+    && str_contains($selo, 'Resolvida')
+    && str_contains($selo, 'aria-hidden="true"')
+    && !str_contains(selo_status('<script>'), '<script>'));
+
 // ---- Etapa 4, Tarefa 2: regras das denúncias ----
 // Usuários e denúncias criados aqui são apagados no fim (outros testes contam usuários).
 require_once __DIR__ . '/../includes/listagem.php';
@@ -157,6 +173,14 @@ teste('listar_publicas_filtros', count($todas) === 4
     && iguais(1, contar_publicas($conn, ['categoria_id' => 3]))
     && array_key_exists('total_fotos', $todas[0]) && array_key_exists('capa', $todas[0]));
 
+// Etapa 7: a busca da página inicial também procura pelo nome do bairro.
+$nome_bairro1 = mysqli_fetch_row(mysqli_query($conn, 'SELECT nome FROM bairros WHERE id = 1'))[0];
+$nome_bairro_vazio = mysqli_fetch_row(mysqli_query($conn, 'SELECT nome FROM bairros WHERE id = 200'))[0];
+teste('listar_publicas_busca_por_bairro',
+    iguais(4, contar_publicas($conn, ['busca' => $nome_bairro1]))
+    && iguais(4, count(listar_publicas($conn, ['busca' => mb_strtoupper($nome_bairro1)], $ordem_pub, $pag)))
+    && iguais(0, contar_publicas($conn, ['busca' => $nome_bairro_vazio])));
+
 $ordem_aut = ordenacao(['enviada' => 'd.criado_em'], 'enviada', null, null, 'desc');
 $minhas = listar_do_autor($conn, $id_autor, null, $ordem_aut, $pag);
 $rejeitadas = listar_do_autor($conn, $id_autor, 'rejeitada', $ordem_aut, $pag);
@@ -171,3 +195,91 @@ mysqli_query($conn, "DELETE FROM denuncias WHERE autor_id IN ($id_autor, " . ($i
 mysqli_query($conn, "DELETE FROM usuarios WHERE email IN ('autor@teste.com', 'outro@teste.com', 'agente@teste.com')");
 
 teste('rotulo_prioridade', iguais('Média', rotulo_prioridade('media')) && iguais('Urgente', rotulo_prioridade('urgente')) && iguais('Baixa', rotulo_prioridade('baixa')));
+
+// Tipos de problema para os quadrados do formulário: os mais usados primeiro.
+$stmt = mysqli_prepare($conn, "INSERT INTO denuncias (titulo, descricao, endereco, categoria_id, bairro_id, autor_id, status)
+    VALUES ('TipoTeste', 'Descrição de teste', 'Rua de teste, 100', ?, 1, 1, ?)");
+// Só contam as publicadas: 60 recusadas da categoria 4 não a colocam na frente.
+foreach ([[21, 50, 'aberta'], [5, 49, 'resolvida'], [4, 60, 'rejeitada'], [4, 60, 'pendente']] as [$categoria, $quantas, $situacao]) {
+    for ($i = 0; $i < $quantas; $i++) {
+        mysqli_stmt_bind_param($stmt, 'is', $categoria, $situacao);
+        mysqli_stmt_execute($stmt);
+    }
+}
+mysqli_query($conn, 'UPDATE categorias SET ativo = 0 WHERE id = 2');
+mysqli_query($conn, 'UPDATE categorias SET icone = NULL WHERE id = 3');
+$tipos = tipos_de_problema($conn);
+$ids_tipos = array_column($tipos, 'id');
+$tipo_3 = $tipos[array_search(3, $ids_tipos, true)] ?? [];
+teste('tipos_de_problema_mais_usados_primeiro', iguais([21, 5], array_slice($ids_tipos, 0, 2))
+    && !in_array(2, $ids_tipos, true)
+    && in_array(2, array_column(tipos_de_problema($conn, 2), 'id'), true)
+    && iguais(['id' => 3, 'nome' => 'Iluminação pública', 'icone' => 'tag'], $tipo_3)
+    && count($ids_tipos) === count(opcoes_ativas($conn, 'categorias')));
+mysqli_query($conn, "UPDATE categorias SET ativo = 1 WHERE id = 2");
+mysqli_query($conn, "UPDATE categorias SET icone = 'lightbulb' WHERE id = 3");
+mysqli_query($conn, "DELETE FROM denuncias WHERE titulo = 'TipoTeste'");
+
+// Barra "Em que pé está": passos, estado de cada um e a data em que aconteceu.
+$hist_prog = [
+    ['status_novo' => 'pendente',     'criado_em' => '2026-11-10 18:30:00'],
+    ['status_novo' => 'aberta',       'criado_em' => '2026-11-11 10:12:00'],
+    ['status_novo' => 'em_andamento', 'criado_em' => '2026-11-13 09:40:00'],
+];
+$base_prog = ['status' => 'em_andamento', 'criado_em' => '2026-11-10 18:30:00',
+    'publicado_em' => '2026-11-11 10:12:00', 'resolvido_em' => null];
+$prog = etapas_progresso($base_prog, $hist_prog);
+teste('progresso_em_andamento',
+    iguais(['Enviada', 'Conferida e publicada', 'Em andamento', 'Resolvida'], array_column($prog, 'titulo'))
+    && iguais(['feita', 'feita', 'atual', 'futura'], array_column($prog, 'estado'))
+    && iguais(['2026-11-10 18:30:00', '2026-11-11 10:12:00', '2026-11-13 09:40:00', null], array_column($prog, 'data'))
+    && iguais(['check-lg', 'check-lg', 'tools', 'flag'], array_column($prog, 'icone')));
+
+$prog = etapas_progresso(['status' => 'pendente', 'publicado_em' => null] + $base_prog, array_slice($hist_prog, 0, 1));
+teste('progresso_pendente', iguais(['feita', 'atual', 'futura', 'futura'], array_column($prog, 'estado'))
+    && iguais(['2026-11-10 18:30:00', null, null, null], array_column($prog, 'data')));
+
+$prog = etapas_progresso(['status' => 'aberta'] + $base_prog, array_slice($hist_prog, 0, 2));
+teste('progresso_publicada', iguais(['feita', 'feita', 'futura', 'futura'], array_column($prog, 'estado'))
+    && iguais(null, $prog[2]['data']));
+
+// Resolvida depois de reaberta: vale a data mais recente de cada passo.
+$hist_reaberta = array_merge($hist_prog, [
+    ['status_novo' => 'resolvida',    'criado_em' => '2026-11-14 08:00:00'],
+    ['status_novo' => 'em_andamento', 'criado_em' => '2026-11-15 08:00:00'],
+    ['status_novo' => 'resolvida',    'criado_em' => '2026-11-16 08:00:00'],
+]);
+$prog = etapas_progresso(['status' => 'resolvida', 'resolvido_em' => '2026-11-16 08:00:00'] + $base_prog, $hist_reaberta);
+teste('progresso_resolvida', iguais(['feita', 'feita', 'feita', 'feita'], array_column($prog, 'estado'))
+    && iguais('2026-11-15 08:00:00', $prog[2]['data'])
+    && iguais('2026-11-16 08:00:00', $prog[3]['data']));
+
+$prog = etapas_progresso(['status' => 'rejeitada', 'publicado_em' => null] + $base_prog,
+    [$hist_prog[0], ['status_novo' => 'rejeitada', 'criado_em' => '2026-11-11 09:00:00']]);
+teste('progresso_recusada', iguais(['Enviada', 'Recusada'], array_column($prog, 'titulo'))
+    && iguais(['feita', 'recusada'], array_column($prog, 'estado'))
+    && iguais('2026-11-11 09:00:00', $prog[1]['data'])
+    && iguais('x-lg', $prog[1]['icone']));
+
+// Título de cada item de "Respostas da prefeitura".
+teste('titulo_historico', iguais('Enviada', titulo_historico(['status_anterior' => null, 'status_novo' => 'pendente']))
+    && iguais('Em andamento', titulo_historico(['status_anterior' => 'aberta', 'status_novo' => 'em_andamento']))
+    && iguais('Atualização', titulo_historico(['status_anterior' => 'aberta', 'status_novo' => 'aberta'])));
+
+// Resolvida direto da publicada (sem "em andamento"): o passo do meio foi pulado.
+$prog = etapas_progresso(['status' => 'resolvida', 'resolvido_em' => '2026-11-12 10:00:00'] + $base_prog,
+    [$hist_prog[0], $hist_prog[1], ['status_novo' => 'resolvida', 'criado_em' => '2026-11-12 10:00:00']]);
+teste('progresso_resolvida_sem_andamento', iguais(['feita', 'feita', 'feita', 'feita'], array_column($prog, 'estado'))
+    && iguais(null, $prog[2]['data']));
+
+// O texto embaixo de cada passo da barra.
+teste('texto_data_etapa', iguais('10/11/2026', texto_data_etapa(['estado' => 'feita', 'data' => '2026-11-10 18:30:00']))
+    && iguais('agora', texto_data_etapa(['estado' => 'atual', 'data' => null]))
+    && iguais('aguardando', texto_data_etapa(['estado' => 'futura', 'data' => null]))
+    && iguais('pulada', texto_data_etapa(['estado' => 'feita', 'data' => null])));
+
+// Volta de status: o título conta o que aconteceu de verdade.
+teste('titulo_historico_volta', iguais('Voltou a aguardar o início', titulo_historico(['status_anterior' => 'em_andamento', 'status_novo' => 'aberta']))
+    && iguais('Voltou a aguardar o início', titulo_historico(['status_anterior' => 'resolvida', 'status_novo' => 'aberta']))
+    && iguais('Reaberta', titulo_historico(['status_anterior' => 'resolvida', 'status_novo' => 'em_andamento']))
+    && iguais('Publicada', titulo_historico(['status_anterior' => 'pendente', 'status_novo' => 'aberta'])));

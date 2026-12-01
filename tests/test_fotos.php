@@ -124,26 +124,22 @@ teste('pode_gerenciar_fotos',
 
 // ---- Revisão: falhas no meio do caminho não deixam meia denúncia nem arquivo órfão ----
 
-/** Um "mover" que copia o primeiro arquivo e falha no segundo. */
-function mover_falha_no_segundo(): callable
+/**
+ * Um "mover" que copia o primeiro arquivo e falha no segundo (simula o disco
+ * cheio no meio do envio). Zere $GLOBALS['mover_chamadas'] antes de usar.
+ */
+function mover_falha_no_segundo(string $de, string $para): bool
 {
-    $chamadas = 0;
-    return function (string $de, string $para) use (&$chamadas): bool {
-        $chamadas++;
-        return $chamadas === 1 ? copy($de, $para) : false;
-    };
+    $GLOBALS['mover_chamadas']++;
+    return $GLOBALS['mover_chamadas'] === 1 ? copy($de, $para) : false;
 }
 
 $limpos_rev = ['titulo' => 'Tudo ou nada', 'descricao' => 'Descrição de teste comprida', 'endereco' => 'Rua teste',
     'ponto_referencia' => null, 'categoria_id' => 1, 'bairro_id' => 1];
 $antes = (int) mysqli_fetch_row(mysqli_query($conn, 'SELECT COUNT(*) FROM denuncias'))[0];
-$lancou = false;
-try {
-    criar_denuncia_com_fotos($conn, $limpos_rev, 1, [arquivo_teste('foto.png'), arquivo_teste('foto.jpg')], mover_falha_no_segundo());
-} catch (Throwable $erro) {
-    $lancou = true;
-}
-teste('criar_denuncia_com_fotos_tudo_ou_nada', $lancou
+$GLOBALS['mover_chamadas'] = 0;
+$id_falhou = criar_denuncia_com_fotos($conn, $limpos_rev, 1, [arquivo_teste('foto.png'), arquivo_teste('foto.jpg')], 'mover_falha_no_segundo');
+teste('criar_denuncia_com_fotos_tudo_ou_nada', $id_falhou === 0
     && iguais($antes, (int) mysqli_fetch_row(mysqli_query($conn, 'SELECT COUNT(*) FROM denuncias'))[0])
     && iguais([], glob($pasta_teste . '/*')));
 
@@ -153,13 +149,9 @@ teste('criar_denuncia_com_fotos_ok', $id_ok > 0
     && iguais(2, count(glob($pasta_teste . '/*')))
     && iguais(1, count(historico_denuncia($conn, $id_ok))));
 
-$lancou = false;
-try {
-    adicionar_fotos($conn, $id_ok, 1, [arquivo_teste('foto.webp'), arquivo_teste('foto.png')], mover_falha_no_segundo());
-} catch (Throwable $erro) {
-    $lancou = true;
-}
-teste('adicionar_fotos_tudo_ou_nada', $lancou
+$GLOBALS['mover_chamadas'] = 0;
+$msg_adicionar = adicionar_fotos($conn, $id_ok, 1, [arquivo_teste('foto.webp'), arquivo_teste('foto.png')], 'mover_falha_no_segundo');
+teste('adicionar_fotos_tudo_ou_nada', iguais('Não foi possível salvar as fotos. Tente de novo.', $msg_adicionar)
     && iguais(2, count(fotos_da_denuncia($conn, $id_ok)))
     && iguais(2, count(glob($pasta_teste . '/*'))));
 
@@ -167,14 +159,9 @@ teste('adicionar_fotos_tudo_ou_nada', $lancou
 $foto_troca = fotos_da_denuncia($conn, $id_ok)[0];
 mysqli_query($conn, "CREATE TRIGGER recusa_troca BEFORE UPDATE ON fotos FOR EACH ROW
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'troca recusada no teste'");
-$lancou = false;
-try {
-    trocar_foto($conn, (int) $foto_troca['id'], 1, arquivo_teste('foto.webp'), 'copy');
-} catch (Throwable $erro) {
-    $lancou = true;
-}
+$msg_troca = trocar_foto($conn, (int) $foto_troca['id'], 1, arquivo_teste('foto.webp'), 'copy');
 mysqli_query($conn, 'DROP TRIGGER recusa_troca');
-teste('trocar_foto_falha_no_banco_sem_orfao', $lancou
+teste('trocar_foto_falha_no_banco_sem_orfao', iguais('Não foi possível trocar a foto. Tente de novo.', $msg_troca)
     && iguais(2, count(glob($pasta_teste . '/*')))
     && is_file($pasta_teste . '/' . $foto_troca['arquivo']));
 
@@ -191,8 +178,9 @@ $apos_aprovar = adicionar_fotos($conn, $id_rv, 1, [arquivo_teste('foto.jpg')], '
 $troca = trocar_foto($conn, (int) $foto_rv['id'], 1, arquivo_teste('foto.webp'), 'copy');
 $legenda = salvar_legenda($conn, (int) $foto_rv['id'], 1, 'Legenda trocada depois');
 $foto_depois = buscar_foto($conn, (int) $foto_rv['id']);
-teste('fotos_so_na_pendente_do_autor', $de_outro === false && $apos_aprovar === false
-    && $troca === false && $legenda === false
+$msg_nao_pode = 'Esta denúncia não pode mais ser alterada.';
+teste('fotos_so_na_pendente_do_autor', iguais($msg_nao_pode, $de_outro) && iguais($msg_nao_pode, $apos_aprovar)
+    && iguais($msg_nao_pode, $troca) && $legenda === false
     && iguais(1, count(fotos_da_denuncia($conn, $id_rv)))
     && iguais($foto_rv['arquivo'], $foto_depois['arquivo'])
     && iguais('Legenda original', $foto_depois['legenda'])
@@ -200,6 +188,8 @@ teste('fotos_so_na_pendente_do_autor', $de_outro === false && $apos_aprovar === 
 excluir_denuncia($conn, $id_rv);
 
 // Limpeza: pasta temporária e variável de ambiente.
-array_map('unlink', glob($pasta_teste . '/*') ?: []);
+foreach (glob($pasta_teste . '/*') ?: [] as $arquivo_sobrando) {
+    unlink($arquivo_sobrando);
+}
 @rmdir($pasta_teste);
 putenv('FISCALIZA_UPLOADS');

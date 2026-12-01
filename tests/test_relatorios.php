@@ -102,12 +102,16 @@ $cd = (int) $ids_rel['cd.rel@teste.com'];
 $ag1 = (int) $ids_rel['ag1.rel@teste.com'];
 $ag2 = (int) $ids_rel['ag2.rel@teste.com'];
 
-$nova_rel = fn(string $t) => criar_denuncia($conn, ['titulo' => "RelTeste $t", 'descricao' => 'Descrição de teste',
-    'endereco' => 'Rua teste', 'ponto_referencia' => null, 'categoria_id' => 1, 'bairro_id' => 1], $cd);
-$d1 = $nova_rel('Desempenho 1');
-$d2 = $nova_rel('Desempenho 2');
-$d3 = $nova_rel('Desempenho 3');
-$nova_rel('Desempenho 4');
+/** Denúncia pendente da cidadã de teste. */
+function nova_rel(mysqli $conn, int $autor, string $titulo): int
+{
+    return criar_denuncia($conn, ['titulo' => "RelTeste $titulo", 'descricao' => 'Descrição de teste',
+        'endereco' => 'Rua teste', 'ponto_referencia' => null, 'categoria_id' => 1, 'bairro_id' => 1], $autor);
+}
+$d1 = nova_rel($conn, $cd, 'Desempenho 1');
+$d2 = nova_rel($conn, $cd, 'Desempenho 2');
+$d3 = nova_rel($conn, $cd, 'Desempenho 3');
+nova_rel($conn, $cd, 'Desempenho 4');
 aprovar_denuncia($conn, $d1, $ag1, 'alta', '');
 aprovar_denuncia($conn, $d2, $ag1, 'media', '');
 rejeitar_denuncia($conn, $d3, $ag1, 'Duplicada de outra');
@@ -148,15 +152,19 @@ mysqli_query($conn, "UPDATE usuarios SET ativo = 0 WHERE id = $ag2");
 mysqli_query($conn, "UPDATE usuarios SET criado_em = '2025-05-05 10:00:00' WHERE id = $cd");
 $ordem_usu = ordenacao(['nome' => 'nome_completo'], 'nome', null, null);
 $busca = ['busca' => 'RelUser'];
-$nomes = fn(array $f) => array_column(relatorio_usuarios($conn, $busca + $f, $ordem_usu, $tudo), 'email');
+/** E-mails do relatório de usuários com a busca de teste e mais alguns filtros. */
+function emails_rel(mysqli $conn, array $filtros, array $ordem, array $pagina): array
+{
+    return array_column(relatorio_usuarios($conn, ['busca' => 'RelUser'] + $filtros, $ordem, $pagina), 'email');
+}
 teste('relatorio_usuarios_filtros',
-    iguais(['ag2.rel@teste.com', 'ag1.rel@teste.com'], $nomes(['nivel' => 'agente']))  // 'Agente Dois' < 'Agente Um'
-    && iguais(['ag2.rel@teste.com'], $nomes(['ativo' => '0']))
-    && iguais(['ag1.rel@teste.com', 'cd.rel@teste.com'], $nomes(['ativo' => '1']))
-    && iguais(['cd.rel@teste.com'], $nomes(['de' => '2025-05-01', 'ate' => '2025-05-31']))
+    iguais(['ag2.rel@teste.com', 'ag1.rel@teste.com'], emails_rel($conn, ['nivel' => 'agente'], $ordem_usu, $tudo))  // 'Agente Dois' < 'Agente Um'
+    && iguais(['ag2.rel@teste.com'], emails_rel($conn, ['ativo' => '0'], $ordem_usu, $tudo))
+    && iguais(['ag1.rel@teste.com', 'cd.rel@teste.com'], emails_rel($conn, ['ativo' => '1'], $ordem_usu, $tudo))
+    && iguais(['cd.rel@teste.com'], emails_rel($conn, ['de' => '2025-05-01', 'ate' => '2025-05-31'], $ordem_usu, $tudo))
     && iguais(3, contar_relatorio_usuarios($conn, $busca))
     && iguais(1, contar_relatorio_usuarios($conn, $busca + ['ativo' => '0']))
-    && iguais(3, count($nomes(['nivel' => 'hacker', 'ativo' => 'x']))));
+    && iguais(3, count(emails_rel($conn, ['nivel' => 'hacker', 'ativo' => 'x'], $ordem_usu, $tudo))));
 
 $linha_cd = array_column(relatorio_usuarios($conn, $busca, $ordem_usu, $tudo), null, 'email')['cd.rel@teste.com'];
 teste('relatorio_usuarios_conta_denuncias', iguais(4, (int) $linha_cd['total_denuncias'])
@@ -175,27 +183,32 @@ teste('periodo_ano_absurdo',
     && iguais(null, periodo_valido('0001-01-01', '')['de'])
     && iguais('2000-01-01', periodo_valido('2000-01-01', '')['de']));
 
-// Todas as colunas ordenáveis de todos os relatórios, nos dois sentidos, sem erro de SQL.
-$sem_erro = true;
-$todas = [
-    'denuncias'  => [ORDEM_REL_DENUNCIAS, fn($o) => relatorio_denuncias($conn, [], $o, $tudo)],
-    'bairros'    => [ORDEM_REL_BAIRROS, fn($o) => relatorio_por_bairro($conn, ['todos' => true], $o, $tudo)],
-    'categorias' => [ORDEM_REL_CATEGORIAS, fn($o) => relatorio_por_categoria($conn, [], $o)],
-    'agentes'    => [ORDEM_REL_AGENTES, fn($o) => relatorio_desempenho($conn, [], $o)],
-    'usuarios'   => [ORDEM_REL_USUARIOS, fn($o) => relatorio_usuarios($conn, [], $o, $tudo)],
-];
-foreach ($todas as $nome => [$colunas, $rodar]) {
+// Todas as colunas ordenáveis de todos os relatórios, nos dois sentidos.
+// (Se alguma der erro de SQL, falha_banco() para o executor ali mesmo.)
+/** Roda o relatório pelo nome, com a ordenação pedida, e devolve as linhas. */
+function rodar_relatorio(mysqli $conn, string $nome, array $ordem, array $pagina): array
+{
+    switch ($nome) {
+        case 'denuncias':  return relatorio_denuncias($conn, [], $ordem, $pagina);
+        case 'bairros':    return relatorio_por_bairro($conn, ['todos' => true], $ordem, $pagina);
+        case 'categorias': return relatorio_por_categoria($conn, [], $ordem);
+        case 'agentes':    return relatorio_desempenho($conn, [], $ordem);
+        default:           return relatorio_usuarios($conn, [], $ordem, $pagina);
+    }
+}
+$todas = ['denuncias' => ORDEM_REL_DENUNCIAS, 'bairros' => ORDEM_REL_BAIRROS, 'categorias' => ORDEM_REL_CATEGORIAS,
+    'agentes' => ORDEM_REL_AGENTES, 'usuarios' => ORDEM_REL_USUARIOS];
+$rodadas = 0;
+foreach ($todas as $nome => $colunas) {
     foreach (array_keys($colunas) as $chave) {
         foreach (['asc', 'desc'] as $dir) {
-            try {
-                $rodar(ordenacao($colunas, $chave, $chave, $dir));
-            } catch (mysqli_sql_exception $erro) {
-                $sem_erro = iguais("$nome/$chave/$dir sem erro", $erro->getMessage()) && false;
-            }
+            rodar_relatorio($conn, $nome, ordenacao($colunas, $chave, $chave, $dir), $tudo);
+            $rodadas++;
         }
     }
 }
-teste('relatorios_todas_as_ordenacoes', $sem_erro);
+teste('relatorios_todas_as_ordenacoes', $rodadas === 2 * (count(ORDEM_REL_DENUNCIAS) + count(ORDEM_REL_BAIRROS)
+    + count(ORDEM_REL_CATEGORIAS) + count(ORDEM_REL_AGENTES) + count(ORDEM_REL_USUARIOS)));
 
 // "—" (sem valor) fica sempre por último, nos dois sentidos.
 $cat_asc = relatorio_por_categoria($conn, [], ordenacao(ORDEM_REL_CATEGORIAS, 'percentual', 'percentual', 'asc'));

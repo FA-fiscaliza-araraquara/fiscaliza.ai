@@ -92,7 +92,7 @@ require __DIR__ . '/../includes/cabecalho.php';
                 <td><a class="link-titulo" href="/fiscaliza/denuncias/ver.php?id=<?= (int) $d['id'] ?>"><?= e($d['titulo']) ?></a></td>
                 <td><?= e($d['categoria']) ?></td>
                 <td><?= e($d['bairro']) ?></td>
-                <td><span class="badge-status badge-status-<?= e($d['status']) ?>"><?= e(rotulo_status($d['status'])) ?></span></td>
+                <td><?= selo_status($d['status']) ?></td>
                 <td><?= in_array($d['status'], STATUS_PUBLICOS, true) ? e(rotulo_prioridade($d['prioridade'])) : '<span class="texto-apoio">—</span>' ?></td>
                 <td class="text-nowrap"><?= e(formatar_data($d['criado_em'])) ?></td>
                 <td class="text-nowrap"><?= $d['publicado_em'] ? e(formatar_data($d['publicado_em'])) : '<span class="texto-apoio">—</span>' ?></td>
