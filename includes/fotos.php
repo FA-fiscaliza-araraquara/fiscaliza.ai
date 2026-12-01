@@ -155,6 +155,19 @@ function apagar_arquivos(array $arquivos): void
     }
 }
 
+/**
+ * Confirma a transação. Se o banco recusar o commit, apaga os arquivos novos
+ * (o banco desfaz as linhas, então eles ficariam esquecidos na pasta) e mostra
+ * a página de erro.
+ */
+function confirmar_ou_apagar(mysqli $conn, array $arquivos_novos): void
+{
+    if (!mysqli_commit($conn)) {
+        apagar_arquivos($arquivos_novos);
+        falha_banco($conn, 'confirmar fotos');
+    }
+}
+
 /** Legenda opcional: limpa, até 150 caracteres (validada antes por erro_legenda). */
 function legenda_limpa(?string $legenda): ?string
 {
@@ -175,6 +188,9 @@ function erro_legenda(?string $legenda): ?string
 function salvar_foto(mysqli $conn, int $denuncia_id, array $arquivo, ?string $legenda,
                      ?callable $mover = null): int
 {
+    // Prepara antes de copiar: se o banco falhar aqui, nenhum arquivo fica para trás.
+    $stmt = preparar($conn, 'INSERT INTO fotos (denuncia_id, arquivo, nome_original, legenda, tipo_mime, tamanho_bytes)
+        VALUES (?, ?, ?, ?, ?, ?)');
     $gravado = gravar_arquivo($arquivo, $mover ?? 'move_uploaded_file');
     if ($gravado === null) {
         return 0;
@@ -183,8 +199,6 @@ function salvar_foto(mysqli $conn, int $denuncia_id, array $arquivo, ?string $le
     $legenda = legenda_limpa($legenda);
     $original = mb_substr(basename((string) $arquivo['name']), 0, 255);
     $tamanho = (int) filesize(pasta_fotos() . '/' . $nome);
-    $stmt = preparar($conn, 'INSERT INTO fotos (denuncia_id, arquivo, nome_original, legenda, tipo_mime, tamanho_bytes)
-        VALUES (?, ?, ?, ?, ?, ?)');
     mysqli_stmt_bind_param($stmt, 'issssi', $denuncia_id, $nome, $original, $legenda, $tipo, $tamanho);
     if (!executar($stmt)) {
         error_log('Fiscaliza.ai – banco recusou a foto: ' . mysqli_errno($conn) . ' ' . mysqli_error($conn));
@@ -242,6 +256,9 @@ function trocar_foto(mysqli $conn, int $foto_id, int $autor_id, array $arquivo, 
         mysqli_rollback($conn);
         return MSG_NAO_PODE_ALTERAR;
     }
+    // Prepara antes de copiar: se o banco falhar aqui, nenhum arquivo fica para trás.
+    $stmt = preparar($conn, 'UPDATE fotos SET arquivo = ?, nome_original = ?, tipo_mime = ?, tamanho_bytes = ?,
+        enviado_em = NOW() WHERE id = ?');
     $gravado = gravar_arquivo($arquivo, $mover ?? 'move_uploaded_file');
     if ($gravado === null) {
         mysqli_rollback($conn);
@@ -250,8 +267,6 @@ function trocar_foto(mysqli $conn, int $foto_id, int $autor_id, array $arquivo, 
     [$nome, $tipo] = $gravado;
     $original = mb_substr(basename((string) $arquivo['name']), 0, 255);
     $tamanho = (int) filesize(pasta_fotos() . '/' . $nome);
-    $stmt = preparar($conn, 'UPDATE fotos SET arquivo = ?, nome_original = ?, tipo_mime = ?, tamanho_bytes = ?,
-        enviado_em = NOW() WHERE id = ?');
     mysqli_stmt_bind_param($stmt, 'sssii', $nome, $original, $tipo, $tamanho, $foto_id);
     if (!executar($stmt)) {
         error_log('Fiscaliza.ai – banco recusou a troca: ' . mysqli_errno($conn) . ' ' . mysqli_error($conn));
@@ -259,7 +274,7 @@ function trocar_foto(mysqli $conn, int $foto_id, int $autor_id, array $arquivo, 
         apagar_arquivo($nome); // o banco recusou: a foto antiga continua valendo
         return MSG_TROCA_FALHOU;
     }
-    confirmar_transacao($conn);
+    confirmar_ou_apagar($conn, [$nome]);
     apagar_arquivo($travada['arquivo']);
     return null;
 }
@@ -320,7 +335,7 @@ function salvar_fotos_ou_desfazer(mysqli $conn, int $denuncia_id, array $arquivo
             return false;
         }
     }
-    confirmar_transacao($conn);
+    confirmar_ou_apagar($conn, array_diff(array_column(fotos_da_denuncia($conn, $denuncia_id), 'arquivo'), $existentes));
     return true;
 }
 

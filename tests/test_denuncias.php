@@ -198,10 +198,11 @@ teste('rotulo_prioridade', iguais('Média', rotulo_prioridade('media')) && iguai
 
 // Tipos de problema para os quadrados do formulário: os mais usados primeiro.
 $stmt = mysqli_prepare($conn, "INSERT INTO denuncias (titulo, descricao, endereco, categoria_id, bairro_id, autor_id, status)
-    VALUES ('TipoTeste', 'Descrição de teste', 'Rua de teste, 100', ?, 1, 1, 'pendente')");
-foreach ([21 => 50, 5 => 49] as $categoria => $quantas) {
+    VALUES ('TipoTeste', 'Descrição de teste', 'Rua de teste, 100', ?, 1, 1, ?)");
+// Só contam as publicadas: 60 recusadas da categoria 4 não a colocam na frente.
+foreach ([[21, 50, 'aberta'], [5, 49, 'resolvida'], [4, 60, 'rejeitada'], [4, 60, 'pendente']] as [$categoria, $quantas, $situacao]) {
     for ($i = 0; $i < $quantas; $i++) {
-        mysqli_stmt_bind_param($stmt, 'i', $categoria);
+        mysqli_stmt_bind_param($stmt, 'is', $categoria, $situacao);
         mysqli_stmt_execute($stmt);
     }
 }
@@ -264,3 +265,21 @@ teste('progresso_recusada', iguais(['Enviada', 'Recusada'], array_column($prog, 
 teste('titulo_historico', iguais('Enviada', titulo_historico(['status_anterior' => null, 'status_novo' => 'pendente']))
     && iguais('Em andamento', titulo_historico(['status_anterior' => 'aberta', 'status_novo' => 'em_andamento']))
     && iguais('Atualização', titulo_historico(['status_anterior' => 'aberta', 'status_novo' => 'aberta'])));
+
+// Resolvida direto da publicada (sem "em andamento"): o passo do meio foi pulado.
+$prog = etapas_progresso(['status' => 'resolvida', 'resolvido_em' => '2026-11-12 10:00:00'] + $base_prog,
+    [$hist_prog[0], $hist_prog[1], ['status_novo' => 'resolvida', 'criado_em' => '2026-11-12 10:00:00']]);
+teste('progresso_resolvida_sem_andamento', iguais(['feita', 'feita', 'feita', 'feita'], array_column($prog, 'estado'))
+    && iguais(null, $prog[2]['data']));
+
+// O texto embaixo de cada passo da barra.
+teste('texto_data_etapa', iguais('10/11/2026', texto_data_etapa(['estado' => 'feita', 'data' => '2026-11-10 18:30:00']))
+    && iguais('agora', texto_data_etapa(['estado' => 'atual', 'data' => null]))
+    && iguais('aguardando', texto_data_etapa(['estado' => 'futura', 'data' => null]))
+    && iguais('pulada', texto_data_etapa(['estado' => 'feita', 'data' => null])));
+
+// Volta de status: o título conta o que aconteceu de verdade.
+teste('titulo_historico_volta', iguais('Voltou a aguardar o início', titulo_historico(['status_anterior' => 'em_andamento', 'status_novo' => 'aberta']))
+    && iguais('Voltou a aguardar o início', titulo_historico(['status_anterior' => 'resolvida', 'status_novo' => 'aberta']))
+    && iguais('Reaberta', titulo_historico(['status_anterior' => 'resolvida', 'status_novo' => 'em_andamento']))
+    && iguais('Publicada', titulo_historico(['status_anterior' => 'pendente', 'status_novo' => 'aberta'])));

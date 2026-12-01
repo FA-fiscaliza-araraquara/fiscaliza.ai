@@ -1,6 +1,9 @@
 <?php
 // Painel azul ao lado dos formulários de entrar e de criar conta:
 // o que a pessoa ganha com a conta, em linguagem simples.
+if (!isset($titulo_pagina)) {
+    exit; // não é uma página: só funciona incluído por outra
+}
 ?>
 <aside class="conta-lado" aria-label="Para que serve a conta">
     <div>

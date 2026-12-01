@@ -80,7 +80,7 @@ require __DIR__ . '/../includes/cabecalho.php';
                     <strong><?= e($etapa['titulo']) ?></strong>
                     <span class="visually-hidden">(<?= e(ESTADOS_PROGRESSO[$etapa['estado']]) ?>)</span>
                     <span class="progresso-data">
-                        <?= $etapa['data'] ? e(formatar_data($etapa['data'])) : ($etapa['estado'] === 'atual' ? 'agora' : 'aguardando') ?>
+                        <?= e(texto_data_etapa($etapa)) ?>
                     </span>
                 </li>
             <?php endforeach; ?>

@@ -13,11 +13,12 @@ function aria_erro_denuncia(array $erros, string $campo): string
 }
 
 /** Um quadrado de tipo de problema: botão de rádio com ícone e nome. */
-function quadrado_tipo(array $tipo, string $escolhido): string
+function quadrado_tipo(array $tipo, string $escolhido, bool $com_erro): string
 {
     $marcado = (string) $tipo['id'] === $escolhido ? ' checked' : '';
+    $erro = $com_erro ? ' aria-invalid="true" aria-describedby="erro-categoria_id"' : '';
     return '<label class="tipo"><input class="visually-hidden" type="radio" name="categoria_id" value="'
-        . (int) $tipo['id'] . '" data-icone="' . e($tipo['icone']) . '"' . $marcado . '>'
+        . (int) $tipo['id'] . '" data-icone="' . e($tipo['icone']) . '"' . $marcado . $erro . '>'
         . '<i class="bi bi-' . e($tipo['icone']) . '" aria-hidden="true"></i><span>' . e($tipo['nome']) . '</span></label>';
 }
 
@@ -61,16 +62,16 @@ $resumo_onde = trim($valores['endereco'] . ($resumo_bairro !== '' ? ' – ' . $r
             <section class="etapa" aria-labelledby="etapa-1">
                 <div class="etapa-titulo"><span aria-hidden="true">1</span><h2 id="etapa-1">Qual é o problema?</h2></div>
 
-                <fieldset<?= isset($erros['categoria_id']) ? ' aria-describedby="erro-categoria_id"' : '' ?>>
+                <fieldset>
                     <legend class="form-label">Tipo de problema</legend>
                     <div class="tipos<?= isset($erros['categoria_id']) ? ' tipos-erro' : '' ?>">
-                        <?php foreach ($principais as $tipo): ?><?= quadrado_tipo($tipo, $escolhido) ?><?php endforeach; ?>
+                        <?php foreach ($principais as $tipo): ?><?= quadrado_tipo($tipo, $escolhido, isset($erros['categoria_id'])) ?><?php endforeach; ?>
                     </div>
                     <?php if ($outros): ?>
                         <details class="mais-tipos"<?= $escolhido_em_outros ? ' open' : '' ?>>
                             <summary><i class="bi bi-three-dots" aria-hidden="true"></i> Ver outros tipos de problema</summary>
                             <div class="tipos">
-                                <?php foreach ($outros as $tipo): ?><?= quadrado_tipo($tipo, $escolhido) ?><?php endforeach; ?>
+                                <?php foreach ($outros as $tipo): ?><?= quadrado_tipo($tipo, $escolhido, isset($erros['categoria_id'])) ?><?php endforeach; ?>
                             </div>
                         </details>
                     <?php endif; ?>

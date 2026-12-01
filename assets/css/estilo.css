@@ -5,7 +5,7 @@
    Cores: azul do céu da "Morada do Sol" e o laranja da capital da laranja. */
 
 :root {
-    --fz-azul: #0a7fc9;
+    --fz-azul: #0a7ac1; /* branco sobre ele: 4,6:1 (mínimo WCAG AA para texto: 4,5:1) */
     --fz-azul-escuro: #065a91;
     --fz-azul-tinta: #0a3d62;
     --fz-azul-claro: #e3f3fc;
@@ -59,6 +59,14 @@ h2 { font-size: clamp(1.3rem, 2.5vw, 1.5rem); }
 h3 { font-size: 1.15rem; }
 
 :focus-visible {
+    outline: 3px solid var(--fz-laranja);
+    outline-offset: 2px;
+}
+
+/* O Bootstrap troca o contorno por uma sombra quase invisível em botões, campos
+   e links do menu: devolvemos o contorno laranja para quem navega pelo teclado. */
+.btn:focus-visible, .nav-link:focus-visible, .page-link:focus-visible,
+.form-control:focus-visible, .form-select:focus-visible, .form-check-input:focus-visible {
     outline: 3px solid var(--fz-laranja);
     outline-offset: 2px;
 }
@@ -393,6 +401,7 @@ textarea.form-control { min-height: 6rem; }
 
 .busca-bairro > i { font-size: 1.35rem; color: var(--fz-texto-2); }
 .busca-bairro input { flex: 1; min-width: 0; border: 0; font: inherit; font-size: 1.05rem; outline: none; background: transparent; }
+.busca-bairro:focus-within { outline: 3px solid var(--fz-laranja); outline-offset: 2px; } /* o campo não tem borda: a caixa toda mostra o foco */
 
 .tarefas { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.25rem; margin-top: 1.5rem; }
 
@@ -654,6 +663,8 @@ th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
 }
 
 .pagination {
+    flex-wrap: wrap; /* no celular, muitas páginas descem para a linha de baixo */
+    row-gap: .35rem;
     --bs-pagination-color: var(--fz-primaria);
     --bs-pagination-active-bg: var(--fz-primaria);
     --bs-pagination-active-border-color: var(--fz-primaria);

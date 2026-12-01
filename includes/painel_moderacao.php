@@ -25,7 +25,8 @@ function campos_moderacao(int $id, string $status, string $acao): string
 ?>
 
 <section id="moderacao" class="painel-moderacao" aria-labelledby="titulo-moderacao">
-    <h2 id="titulo-moderacao" class="titulo-bloco"><i class="bi bi-shield-check" aria-hidden="true"></i> <?= $status_atual === 'pendente' ? 'Avaliar esta denúncia' : 'Atualizar o andamento' ?></h2>
+    <h2 id="titulo-moderacao" class="titulo-bloco"><i class="bi bi-shield-check" aria-hidden="true"></i> <?= $status_atual === 'pendente' ? 'Avaliar esta denúncia'
+        : ($status_atual === 'rejeitada' ? 'Denúncia recusada' : 'Atualizar o andamento') ?></h2>
 
     <?php if (!pode_moderar($denuncia, $usuario)): ?>
         <p class="mb-0"><?= e(MSG_PROPRIA) ?></p>
@@ -57,7 +58,7 @@ function campos_moderacao(int $id, string $status, string $acao): string
         </form>
 
     <?php elseif ($status_atual === 'rejeitada'): ?>
-        <p class="mb-0">Denúncia rejeitada: não há mais ações disponíveis.</p>
+        <p class="mb-0">Esta denúncia foi recusada: não há mais o que fazer nela.</p>
 
     <?php else: ?>
         <form method="post" action="/fiscaliza/agente/acao.php">

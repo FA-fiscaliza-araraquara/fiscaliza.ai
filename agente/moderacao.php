@@ -53,7 +53,8 @@ require __DIR__ . '/../includes/cabecalho.php';
 <div class="admin-topo">
     <div>
         <h1>Avaliar denúncias</h1>
-        <p class="admin-contagem">Confira se cada denúncia é verdadeira antes de publicar. As mais antigas aparecem primeiro.</p>
+        <p class="admin-contagem">Confira se cada denúncia é verdadeira antes de publicar.
+            Ordem agora: <?= e(mb_strtolower($opcoes_ordem[$ordem_atual] ?? '')) ?>.</p>
     </div>
 </div>
 

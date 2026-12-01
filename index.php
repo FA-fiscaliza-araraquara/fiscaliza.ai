@@ -134,7 +134,7 @@ if ($equipe_menu) {
         </section>
     </div>
 
-    <div class="numeros-inicio" aria-label="Números da cidade">
+    <div class="numeros-inicio" role="group" aria-label="Números da cidade">
         <div class="quadro"><strong><?= (int) $numeros['aberta'] ?></strong>publicados, esperando a prefeitura</div>
         <div class="quadro"><strong><?= (int) $numeros['em_andamento'] ?></strong>sendo resolvidos agora</div>
         <div class="quadro"><strong><?= (int) $numeros['resolvida'] ?></strong>já resolvidos</div>

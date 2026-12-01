@@ -57,15 +57,41 @@ const ESTADOS_PROGRESSO = [
 ];
 
 /**
- * Título de um item do histórico: "Enviada" no primeiro, o novo status quando
- * ele mudou, ou "Atualização" (comentário ou mudança de prioridade).
+ * Título de um item do histórico: "Enviada" no primeiro, "Atualização" quando o
+ * status não mudou (comentário ou prioridade), um texto próprio quando a
+ * denúncia voltou atrás, ou o novo status.
  */
 function titulo_historico(array $passo): string
 {
-    if ($passo['status_anterior'] === null) {
+    $de = $passo['status_anterior'];
+    $para = $passo['status_novo'];
+    if ($de === null) {
         return 'Enviada';
     }
-    return $passo['status_anterior'] === $passo['status_novo'] ? 'Atualização' : rotulo_status($passo['status_novo']);
+    if ($de === $para) {
+        return 'Atualização';
+    }
+    if ($para === 'aberta' && in_array($de, ['em_andamento', 'resolvida'], true)) {
+        return 'Voltou a aguardar o início';
+    }
+    if ($de === 'resolvida' && $para === 'em_andamento') {
+        return 'Reaberta';
+    }
+    return rotulo_status($para);
+}
+
+/**
+ * Texto embaixo de um passo da barra: a data em que aconteceu, "agora" (passo
+ * atual), "aguardando" (ainda não chegou) ou "pulada" (a denúncia foi resolvida
+ * direto da publicada, sem passar por "em andamento").
+ */
+function texto_data_etapa(array $etapa): string
+{
+    if ($etapa['data'] !== null) {
+        return formatar_data($etapa['data']);
+    }
+    $textos = ['feita' => 'pulada', 'atual' => 'agora'];
+    return $textos[$etapa['estado']] ?? 'aguardando';
 }
 
 /** Data mais recente em que o histórico registrou a mudança para $status (ou null). */
@@ -168,17 +194,19 @@ function opcoes_ativas(mysqli $conn, string $tabela, int $incluir_id = 0): array
 
 /**
  * Tipos de problema (categorias ativas) para os quadrados do formulário, com o
- * ícone, os mais usados primeiro (empate: a ordem do cadastro). $incluir_id
+ * ícone, os mais comuns primeiro: contam só as denúncias publicadas (pendentes e
+ * recusadas não mudam a ordem). Empate: a ordem do cadastro. $incluir_id
  * mantém a categoria da denúncia em edição, mesmo se desativada.
  * Devolve [['id' => int, 'nome' => string, 'icone' => string], ...].
  */
 function tipos_de_problema(mysqli $conn, int $incluir_id = 0): array
 {
-    $stmt = preparar($conn, 'SELECT c.id, c.nome, c.icone, COUNT(d.id) AS usos
-        FROM categorias c LEFT JOIN denuncias d ON d.categoria_id = c.id
+    $stmt = preparar($conn, "SELECT c.id, c.nome, c.icone, COUNT(d.id) AS usos
+        FROM categorias c
+        LEFT JOIN denuncias d ON d.categoria_id = c.id AND d.status IN ('aberta', 'em_andamento', 'resolvida')
         WHERE c.ativo = 1 OR c.id = ?
         GROUP BY c.id, c.nome, c.icone
-        ORDER BY usos DESC, c.id');
+        ORDER BY usos DESC, c.id");
     mysqli_stmt_bind_param($stmt, 'i', $incluir_id);
     executar_ou_parar($conn, $stmt);
     $tipos = [];
