@@ -29,15 +29,13 @@ if (envio_grande_demais($_SERVER, $_POST)) {
 
     // Só grava se os campos E as fotos estiverem certos.
     if (!$erros && !$erros_fotos) {
-        try {
-            $id = criar_denuncia_com_fotos($conn, $validacao['limpos'], usuario_logado()['id'], $fotos);
+        $id = criar_denuncia_com_fotos($conn, $validacao['limpos'], usuario_logado()['id'], $fotos);
+        if ($id > 0) {
             flash_definir('success', 'Denúncia enviada! Ela aparece para todos depois que um agente aprovar.');
             redirecionar('/fiscaliza/denuncias/ver.php?id=' . $id);
-        } catch (Throwable $erro) {
-            // Nada foi gravado (nem a denúncia nem as fotos): o cidadão pode tentar de novo.
-            error_log('Fiscaliza.ai: falha ao salvar denúncia: ' . $erro->getMessage());
-            $erros_fotos[] = 'Não foi possível salvar a denúncia com as fotos. Tente de novo.';
         }
+        // 0: nada foi gravado (nem a denúncia nem as fotos), o cidadão pode tentar de novo.
+        $erros_fotos[] = 'Não foi possível salvar a denúncia com as fotos. Tente de novo.';
     }
 }
 

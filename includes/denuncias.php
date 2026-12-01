@@ -58,7 +58,7 @@ function rotulo_prioridade(string $prioridade): string
 function estatisticas_publicas(mysqli $conn): array
 {
     $numeros = array_fill_keys(STATUS_PUBLICOS, 0);
-    $resultado = mysqli_query($conn, 'SELECT status, COUNT(*) AS qtd FROM denuncias
+    $resultado = consultar_ou_parar($conn, 'SELECT status, COUNT(*) AS qtd FROM denuncias
         WHERE status IN (' . sql_status_publicos() . ') GROUP BY status');
     while ($linha = mysqli_fetch_assoc($resultado)) {
         $numeros[$linha['status']] = (int) $linha['qtd'];
@@ -70,7 +70,7 @@ function estatisticas_publicas(mysqli $conn): array
 /** Últimas denúncias publicadas, da mais recente para a mais antiga. */
 function ultimas_denuncias_publicadas(mysqli $conn, int $limite): array
 {
-    $stmt = mysqli_prepare($conn, "SELECT d.id, d.titulo, d.status, d.publicado_em,
+    $stmt = preparar($conn, "SELECT d.id, d.titulo, d.status, d.publicado_em,
             c.nome AS categoria, c.icone, b.nome AS bairro
         FROM denuncias d
         JOIN categorias c ON c.id = d.categoria_id
@@ -79,8 +79,8 @@ function ultimas_denuncias_publicadas(mysqli $conn, int $limite): array
         ORDER BY d.publicado_em DESC, d.id DESC
         LIMIT ?");
     mysqli_stmt_bind_param($stmt, 'i', $limite);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_all(resultado($conn, $stmt), MYSQLI_ASSOC);
 }
 
 // ---------------------------------------------------------------------------
@@ -90,12 +90,14 @@ function ultimas_denuncias_publicadas(mysqli $conn, int $limite): array
 /** [id => nome] das categorias ou bairros ativos, mais $incluir_id (o atual, na edição). */
 function opcoes_ativas(mysqli $conn, string $tabela, int $incluir_id = 0): array
 {
-    conferir_tabela($tabela);
-    $stmt = mysqli_prepare($conn, "SELECT id, nome FROM $tabela WHERE ativo = 1 OR id = ? ORDER BY nome");
+    if (!tabela_permitida($tabela)) {
+        return [];
+    }
+    $stmt = preparar($conn, "SELECT id, nome FROM $tabela WHERE ativo = 1 OR id = ? ORDER BY nome");
     mysqli_stmt_bind_param($stmt, 'i', $incluir_id);
-    mysqli_stmt_execute($stmt);
+    executar_ou_parar($conn, $stmt);
     $opcoes = [];
-    foreach (mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC) as $linha) {
+    foreach (mysqli_fetch_all(resultado($conn, $stmt), MYSQLI_ASSOC) as $linha) {
         $opcoes[(int) $linha['id']] = $linha['nome'];
     }
     return $opcoes;
@@ -154,33 +156,32 @@ function validar_denuncia(mysqli $conn, array $dados, ?array $atual = null): arr
  */
 function inserir_denuncia(mysqli $conn, array $limpos, int $autor_id): int
 {
-    $stmt = mysqli_prepare($conn, "INSERT INTO denuncias
+    $stmt = preparar($conn, "INSERT INTO denuncias
         (titulo, descricao, endereco, ponto_referencia, categoria_id, bairro_id, autor_id, status)
         VALUES (?, ?, ?, ?, ?, ?, ?, 'pendente')");
     mysqli_stmt_bind_param($stmt, 'ssssiii', $limpos['titulo'], $limpos['descricao'], $limpos['endereco'],
         $limpos['ponto_referencia'], $limpos['categoria_id'], $limpos['bairro_id'], $autor_id);
-    mysqli_stmt_execute($stmt);
+    executar_ou_parar($conn, $stmt);
     $id = (int) mysqli_insert_id($conn);
 
-    $stmt = mysqli_prepare($conn, "INSERT INTO historico (denuncia_id, usuario_id, status_anterior, status_novo, comentario)
+    $stmt = preparar($conn, "INSERT INTO historico (denuncia_id, usuario_id, status_anterior, status_novo, comentario)
         VALUES (?, ?, NULL, 'pendente', 'Denúncia enviada.')");
     mysqli_stmt_bind_param($stmt, 'ii', $id, $autor_id);
-    mysqli_stmt_execute($stmt);
+    executar_ou_parar($conn, $stmt);
     return $id;
 }
 
-/** Grava a denúncia e o histórico numa transação: ou entram os dois, ou nenhum. */
+/**
+ * Grava a denúncia e o histórico numa transação: ou entram os dois, ou nenhum.
+ * (Se o banco falhar no meio, a página de erro aparece e o MySQL desfaz a
+ * transação ao fechar a conexão.)
+ */
 function criar_denuncia(mysqli $conn, array $limpos, int $autor_id): int
 {
-    mysqli_begin_transaction($conn);
-    try {
-        $id = inserir_denuncia($conn, $limpos, $autor_id);
-        mysqli_commit($conn);
-        return $id;
-    } catch (Throwable $erro) {
-        mysqli_rollback($conn);
-        throw $erro;
-    }
+    iniciar_transacao($conn);
+    $id = inserir_denuncia($conn, $limpos, $autor_id);
+    confirmar_transacao($conn);
+    return $id;
 }
 
 /**
@@ -189,12 +190,12 @@ function criar_denuncia(mysqli $conn, array $limpos, int $autor_id): int
  */
 function atualizar_denuncia(mysqli $conn, int $id, int $autor_id, array $limpos): bool
 {
-    $stmt = mysqli_prepare($conn, "UPDATE denuncias SET titulo = ?, descricao = ?, endereco = ?,
+    $stmt = preparar($conn, "UPDATE denuncias SET titulo = ?, descricao = ?, endereco = ?,
         ponto_referencia = ?, categoria_id = ?, bairro_id = ?
         WHERE id = ? AND autor_id = ? AND status = 'pendente'");
     mysqli_stmt_bind_param($stmt, 'ssssiiii', $limpos['titulo'], $limpos['descricao'], $limpos['endereco'],
         $limpos['ponto_referencia'], $limpos['categoria_id'], $limpos['bairro_id'], $id, $autor_id);
-    mysqli_stmt_execute($stmt);
+    executar_ou_parar($conn, $stmt);
     if (mysqli_stmt_affected_rows($stmt) > 0) {
         return true;
     }
@@ -206,7 +207,7 @@ function atualizar_denuncia(mysqli $conn, int $id, int $autor_id, array $limpos)
 /** A denúncia com categoria, ícone, bairro, autor e agente; null se não existir. */
 function buscar_denuncia(mysqli $conn, int $id): ?array
 {
-    $stmt = mysqli_prepare($conn, "SELECT d.*, c.nome AS categoria, c.icone, b.nome AS bairro,
+    $stmt = preparar($conn, "SELECT d.*, c.nome AS categoria, c.icone, b.nome AS bairro,
             a.nome AS autor_nome, g.nome AS agente_nome
         FROM denuncias d
         JOIN categorias c ON c.id = d.categoria_id
@@ -215,8 +216,8 @@ function buscar_denuncia(mysqli $conn, int $id): ?array
         LEFT JOIN usuarios g ON g.id = d.agente_id
         WHERE d.id = ?");
     mysqli_stmt_bind_param($stmt, 'i', $id);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_assoc(resultado($conn, $stmt));
 }
 
 function eh_autor(array $denuncia, ?array $usuario): bool
@@ -246,12 +247,12 @@ function pode_editar_denuncia(array $denuncia, ?array $usuario): bool
 /** Passos do histórico, do mais antigo para o mais recente, com o nome de quem fez. */
 function historico_denuncia(mysqli $conn, int $denuncia_id): array
 {
-    $stmt = mysqli_prepare($conn, "SELECT h.*, u.nome AS usuario_nome, u.nivel AS usuario_nivel
+    $stmt = preparar($conn, "SELECT h.*, u.nome AS usuario_nome, u.nivel AS usuario_nivel
         FROM historico h JOIN usuarios u ON u.id = h.usuario_id
         WHERE h.denuncia_id = ? ORDER BY h.criado_em, h.id");
     mysqli_stmt_bind_param($stmt, 'i', $denuncia_id);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_all(resultado($conn, $stmt), MYSQLI_ASSOC);
 }
 
 /** WHERE da lista pública. Filtros opcionais: busca, categoria_id, bairro_id, status (só os públicos). */
@@ -286,12 +287,12 @@ function filtro_publicas(array $filtros): array
 /** Executa um SELECT preparado com tipos/valores possivelmente vazios. */
 function consultar(mysqli $conn, string $sql, string $tipos, array $valores): mysqli_result
 {
-    $stmt = mysqli_prepare($conn, $sql);
+    $stmt = preparar($conn, $sql);
     if ($tipos !== '') {
         mysqli_stmt_bind_param($stmt, $tipos, ...$valores);
     }
-    mysqli_stmt_execute($stmt);
-    return mysqli_stmt_get_result($stmt);
+    executar_ou_parar($conn, $stmt);
+    return resultado($conn, $stmt);
 }
 
 function listar_publicas(mysqli $conn, array $filtros, array $ordem, array $paginacao): array

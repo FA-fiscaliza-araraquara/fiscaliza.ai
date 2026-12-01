@@ -7,11 +7,10 @@ require_once __DIR__ . '/funcoes.php';
 /** Únicas tabelas aceitas pelas funções genéricas abaixo (o nome entra no SQL). */
 const TABELAS_CADASTRO = ['categorias', 'bairros'];
 
-function conferir_tabela(string $tabela): void
+/** A tabela pode ser usada pelas funções genéricas? (o nome entra no SQL, por isso a lista fixa) */
+function tabela_permitida(string $tabela): bool
 {
-    if (!in_array($tabela, TABELAS_CADASTRO, true)) {
-        throw new InvalidArgumentException("Tabela não permitida: $tabela");
-    }
+    return in_array($tabela, TABELAS_CADASTRO, true);
 }
 
 /** Texto opcional: limpo, ou null quando vazio. */
@@ -66,38 +65,38 @@ function validar_bairro(array $dados): array
 /** O nome já existe? (a collation do banco ignora maiúsculas e acentos) */
 function nome_em_uso(mysqli $conn, string $tabela, string $nome, int $ignorar_id = 0): bool
 {
-    conferir_tabela($tabela);
-    $stmt = mysqli_prepare($conn, "SELECT 1 FROM $tabela WHERE nome = ? AND id <> ?");
+    if (!tabela_permitida($tabela)) {
+        return true; // tabela desconhecida: trata como "em uso" para nada ser gravado
+    }
+    $stmt = preparar($conn, "SELECT 1 FROM $tabela WHERE nome = ? AND id <> ?");
     mysqli_stmt_bind_param($stmt, 'si', $nome, $ignorar_id);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_row(mysqli_stmt_get_result($stmt)) !== null;
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_row(resultado($conn, $stmt)) !== null;
 }
 
 /** Executa um INSERT/UPDATE; devolve false se o banco recusar por nome duplicado. */
-function executar_sem_duplicar(mysqli_stmt $stmt): bool
+function executar_sem_duplicar(mysqli $conn, mysqli_stmt $stmt): bool
 {
-    try {
-        mysqli_stmt_execute($stmt);
+    if (executar($stmt)) {
         return true;
-    } catch (mysqli_sql_exception $erro) {
-        if ($erro->getCode() === 1062) {
-            return false;
-        }
-        throw $erro;
     }
+    if (mysqli_errno($conn) === ERRO_DUPLICADO) {
+        return false;
+    }
+    falha_banco($conn, 'executar_sem_duplicar');
 }
 
 /** Insere (id 0) ou atualiza. Retorna o id, ou 0 se o nome já existir. */
 function salvar_categoria(mysqli $conn, array $limpos, int $id = 0): int
 {
     if ($id === 0) {
-        $stmt = mysqli_prepare($conn, 'INSERT INTO categorias (nome, descricao, icone) VALUES (?, ?, ?)');
+        $stmt = preparar($conn, 'INSERT INTO categorias (nome, descricao, icone) VALUES (?, ?, ?)');
         mysqli_stmt_bind_param($stmt, 'sss', $limpos['nome'], $limpos['descricao'], $limpos['icone']);
     } else {
-        $stmt = mysqli_prepare($conn, 'UPDATE categorias SET nome = ?, descricao = ?, icone = ? WHERE id = ?');
+        $stmt = preparar($conn, 'UPDATE categorias SET nome = ?, descricao = ?, icone = ? WHERE id = ?');
         mysqli_stmt_bind_param($stmt, 'sssi', $limpos['nome'], $limpos['descricao'], $limpos['icone'], $id);
     }
-    if (!executar_sem_duplicar($stmt)) {
+    if (!executar_sem_duplicar($conn, $stmt)) {
         return 0;
     }
     return $id === 0 ? (int) mysqli_insert_id($conn) : $id;
@@ -106,13 +105,13 @@ function salvar_categoria(mysqli $conn, array $limpos, int $id = 0): int
 function salvar_bairro(mysqli $conn, array $limpos, int $id = 0): int
 {
     if ($id === 0) {
-        $stmt = mysqli_prepare($conn, 'INSERT INTO bairros (nome, regiao) VALUES (?, ?)');
+        $stmt = preparar($conn, 'INSERT INTO bairros (nome, regiao) VALUES (?, ?)');
         mysqli_stmt_bind_param($stmt, 'ss', $limpos['nome'], $limpos['regiao']);
     } else {
-        $stmt = mysqli_prepare($conn, 'UPDATE bairros SET nome = ?, regiao = ? WHERE id = ?');
+        $stmt = preparar($conn, 'UPDATE bairros SET nome = ?, regiao = ? WHERE id = ?');
         mysqli_stmt_bind_param($stmt, 'ssi', $limpos['nome'], $limpos['regiao'], $id);
     }
-    if (!executar_sem_duplicar($stmt)) {
+    if (!executar_sem_duplicar($conn, $stmt)) {
         return 0;
     }
     return $id === 0 ? (int) mysqli_insert_id($conn) : $id;
@@ -120,11 +119,13 @@ function salvar_bairro(mysqli $conn, array $limpos, int $id = 0): int
 
 function buscar_registro(mysqli $conn, string $tabela, int $id): ?array
 {
-    conferir_tabela($tabela);
-    $stmt = mysqli_prepare($conn, "SELECT * FROM $tabela WHERE id = ?");
+    if (!tabela_permitida($tabela)) {
+        return null;
+    }
+    $stmt = preparar($conn, "SELECT * FROM $tabela WHERE id = ?");
     mysqli_stmt_bind_param($stmt, 'i', $id);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_assoc(resultado($conn, $stmt));
 }
 
 function buscar_categoria(mysqli $conn, int $id): ?array
@@ -148,7 +149,7 @@ function listar_categorias(mysqli $conn, string $busca, array $ordem, array $pag
 {
     $termo = termo_like($busca);
     // A contagem vem de uma subconsulta: funciona também com ONLY_FULL_GROUP_BY.
-    $stmt = mysqli_prepare($conn, "SELECT c.*, COALESCE(d.total, 0) AS total_denuncias
+    $stmt = preparar($conn, "SELECT c.*, COALESCE(d.total, 0) AS total_denuncias
         FROM categorias c
         LEFT JOIN (SELECT categoria_id, COUNT(*) AS total FROM denuncias GROUP BY categoria_id) d
                ON d.categoria_id = c.id
@@ -156,23 +157,23 @@ function listar_categorias(mysqli $conn, string $busca, array $ordem, array $pag
         ORDER BY {$ordem['sql']}, c.id
         LIMIT ? OFFSET ?");
     mysqli_stmt_bind_param($stmt, 'sii', $termo, $paginacao['limite'], $paginacao['offset']);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_all(resultado($conn, $stmt), MYSQLI_ASSOC);
 }
 
 function contar_categorias(mysqli $conn, string $busca): int
 {
     $termo = termo_like($busca);
-    $stmt = mysqli_prepare($conn, 'SELECT COUNT(*) FROM categorias WHERE nome LIKE ?');
+    $stmt = preparar($conn, 'SELECT COUNT(*) FROM categorias WHERE nome LIKE ?');
     mysqli_stmt_bind_param($stmt, 's', $termo);
-    mysqli_stmt_execute($stmt);
-    return (int) mysqli_fetch_row(mysqli_stmt_get_result($stmt))[0];
+    executar_ou_parar($conn, $stmt);
+    return (int) mysqli_fetch_row(resultado($conn, $stmt))[0];
 }
 
 function listar_bairros(mysqli $conn, string $busca, array $ordem, array $paginacao): array
 {
     $termo = termo_like($busca);
-    $stmt = mysqli_prepare($conn, "SELECT b.*, COALESCE(d.total, 0) AS total_denuncias
+    $stmt = preparar($conn, "SELECT b.*, COALESCE(d.total, 0) AS total_denuncias
         FROM bairros b
         LEFT JOIN (SELECT bairro_id, COUNT(*) AS total FROM denuncias GROUP BY bairro_id) d
                ON d.bairro_id = b.id
@@ -180,48 +181,50 @@ function listar_bairros(mysqli $conn, string $busca, array $ordem, array $pagina
         ORDER BY {$ordem['sql']}, b.id
         LIMIT ? OFFSET ?");
     mysqli_stmt_bind_param($stmt, 'ssii', $termo, $termo, $paginacao['limite'], $paginacao['offset']);
-    mysqli_stmt_execute($stmt);
-    return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    executar_ou_parar($conn, $stmt);
+    return mysqli_fetch_all(resultado($conn, $stmt), MYSQLI_ASSOC);
 }
 
 function contar_bairros(mysqli $conn, string $busca): int
 {
     $termo = termo_like($busca);
-    $stmt = mysqli_prepare($conn, 'SELECT COUNT(*) FROM bairros WHERE nome LIKE ? OR regiao LIKE ?');
+    $stmt = preparar($conn, 'SELECT COUNT(*) FROM bairros WHERE nome LIKE ? OR regiao LIKE ?');
     mysqli_stmt_bind_param($stmt, 'ss', $termo, $termo);
-    mysqli_stmt_execute($stmt);
-    return (int) mysqli_fetch_row(mysqli_stmt_get_result($stmt))[0];
+    executar_ou_parar($conn, $stmt);
+    return (int) mysqli_fetch_row(resultado($conn, $stmt))[0];
 }
 
 /** Ativa o que está inativo e desativa o que está ativo. */
 function alternar_ativo(mysqli $conn, string $tabela, int $id): void
 {
-    conferir_tabela($tabela);
-    $stmt = mysqli_prepare($conn, "UPDATE $tabela SET ativo = 1 - ativo WHERE id = ?");
+    if (!tabela_permitida($tabela)) {
+        return;
+    }
+    $stmt = preparar($conn, "UPDATE $tabela SET ativo = 1 - ativo WHERE id = ?");
     mysqli_stmt_bind_param($stmt, 'i', $id);
-    mysqli_stmt_execute($stmt);
+    executar_ou_parar($conn, $stmt);
 }
 
 /** Exclui só se nenhuma denúncia usa o registro. Retorna se excluiu. */
 function excluir_registro(mysqli $conn, string $tabela, int $id): bool
 {
-    conferir_tabela($tabela);
-    $coluna = $tabela === 'categorias' ? 'categoria_id' : 'bairro_id';
-    $stmt = mysqli_prepare($conn, "SELECT 1 FROM denuncias WHERE $coluna = ? LIMIT 1");
-    mysqli_stmt_bind_param($stmt, 'i', $id);
-    mysqli_stmt_execute($stmt);
-    if (mysqli_fetch_row(mysqli_stmt_get_result($stmt)) !== null) {
+    if (!tabela_permitida($tabela)) {
         return false;
     }
-    $stmt = mysqli_prepare($conn, "DELETE FROM $tabela WHERE id = ?");
+    $coluna = $tabela === 'categorias' ? 'categoria_id' : 'bairro_id';
+    $stmt = preparar($conn, "SELECT 1 FROM denuncias WHERE $coluna = ? LIMIT 1");
     mysqli_stmt_bind_param($stmt, 'i', $id);
-    try {
-        mysqli_stmt_execute($stmt);
-    } catch (mysqli_sql_exception $erro) {
-        if ($erro->getCode() === 1451) { // uma denúncia chegou entre a conferência e o DELETE
+    executar_ou_parar($conn, $stmt);
+    if (mysqli_fetch_row(resultado($conn, $stmt)) !== null) {
+        return false;
+    }
+    $stmt = preparar($conn, "DELETE FROM $tabela WHERE id = ?");
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    if (!executar($stmt)) {
+        if (mysqli_errno($conn) === ERRO_EM_USO) { // uma denúncia chegou entre a conferência e o DELETE
             return false;
         }
-        throw $erro;
+        falha_banco($conn, 'excluir_registro');
     }
     return mysqli_stmt_affected_rows($stmt) > 0;
 }

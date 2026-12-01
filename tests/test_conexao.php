@@ -1,7 +1,7 @@
 <?php
 
 $conn = db_conectar();
-teste('conexao_abre', $conn instanceof mysqli
+teste('conexao_abre', mysqli_get_server_info($conn) !== ''
     && iguais('fiscaliza_teste', mysqli_fetch_row(mysqli_query($conn, 'SELECT DATABASE()'))[0]));
 
 teste('conexao_reutiliza', db_conectar() === db_conectar());

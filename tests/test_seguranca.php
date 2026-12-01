@@ -30,12 +30,7 @@ teste('nivel_permitido_nao', !nivel_permitido(['nivel' => 'cidadao'], ['agente',
 
 $_SESSION = [];
 csrf_token();
-try {
-    $resultado = csrf_validar(['x']);
-    teste('csrf_array_rejeitado', $resultado === false);
-} catch (Throwable $erro) {
-    teste('csrf_array_rejeitado', iguais('sem exceção', get_class($erro)));
-}
+teste('csrf_array_rejeitado', csrf_validar(['x']) === false);
 
 $_SESSION = [];
 $token_antes = csrf_token();

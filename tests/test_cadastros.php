@@ -31,12 +31,11 @@ teste('nome_em_uso_ignora_maiusculas_e_proprio_id',
     && !nome_em_uso($conn, 'categorias', 'Buraco na via', $id_buraco)
     && !nome_em_uso($conn, 'categorias', 'Categoria que não existe'));
 
-try {
-    nome_em_uso($conn, 'usuarios', 'x');
-    teste('nome_em_uso_tabela_invalida', false);
-} catch (InvalidArgumentException $erro) {
-    teste('nome_em_uso_tabela_invalida', true);
-}
+// Tabela fora da lista fixa: nada é consultado nem gravado.
+teste('nome_em_uso_tabela_invalida', !tabela_permitida('usuarios')
+    && nome_em_uso($conn, 'usuarios', 'x') === true
+    && buscar_registro($conn, 'usuarios', 1) === null
+    && excluir_registro($conn, 'usuarios', 1) === false);
 
 $id_cat = salvar_categoria($conn, ['nome' => 'Teste categoria', 'descricao' => null, 'icone' => 'bug']);
 salvar_categoria($conn, ['nome' => 'Teste categoria 2', 'descricao' => 'Editada', 'icone' => null], $id_cat);
@@ -57,10 +56,12 @@ teste('salvar_e_editar_bairro', $id_bai > 0
 $ordem = ordenacao(['nome' => 'b.nome'], 'nome', 'nome', 'desc');
 $lista = listar_bairros($conn, 'vila', $ordem, paginacao(1000, 1000, 1));
 $nomes = array_column($lista, 'nome');
-$sorted = $nomes;
-usort($sorted, fn($a, $b) => strcoll($b, $a));
-$todos_tem_vila = $lista && array_reduce($lista,
-    fn($ok, $l) => $ok && (mb_stripos($l['nome'], 'vila') !== false || mb_stripos($l['regiao'] ?? '', 'vila') !== false), true);
+$todos_tem_vila = $lista !== [];
+foreach ($lista as $l) {
+    if (mb_stripos($l['nome'], 'vila') === false && mb_stripos($l['regiao'] ?? '', 'vila') === false) {
+        $todos_tem_vila = false;
+    }
+}
 teste('listar_bairros_busca_e_ordem', $todos_tem_vila
     && iguais(count($lista), contar_bairros($conn, 'vila'))
     && mb_strtolower($nomes[0]) >= mb_strtolower(end($nomes))

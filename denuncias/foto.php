@@ -50,13 +50,9 @@ if ($acao === 'enviar') {
     if ($erros) {
         recusar(implode(' ', $erros), $voltar);
     }
-    try {
-        if (!adicionar_fotos($conn, (int) $denuncia['id'], (int) $usuario['id'], $arquivos)) {
-            recusar('Esta denúncia não pode mais ser alterada.', $voltar);
-        }
-    } catch (Throwable $erro) {
-        error_log('Fiscaliza.ai: falha ao enviar fotos: ' . $erro->getMessage());
-        recusar('Não foi possível salvar as fotos. Tente de novo.', $voltar);
+    $erro = adicionar_fotos($conn, (int) $denuncia['id'], (int) $usuario['id'], $arquivos);
+    if ($erro !== null) {
+        recusar($erro, $voltar);
     }
     flash_definir('success', count($arquivos) === 1 ? 'Foto enviada.' : 'Fotos enviadas.');
     redirecionar($voltar);
@@ -103,13 +99,9 @@ if ($acao === 'trocar') {
     if ($erro !== null) {
         recusar($erro, $voltar);
     }
-    try {
-        if (!trocar_foto($conn, (int) $foto['id'], (int) $usuario['id'], $arquivos[0])) {
-            recusar('Esta denúncia não pode mais ser alterada.', $voltar);
-        }
-    } catch (Throwable $erro) {
-        error_log('Fiscaliza.ai: falha ao trocar foto: ' . $erro->getMessage());
-        recusar('Não foi possível trocar a foto. Tente de novo.', $voltar);
+    $erro = trocar_foto($conn, (int) $foto['id'], (int) $usuario['id'], $arquivos[0]);
+    if ($erro !== null) {
+        recusar($erro, $voltar);
     }
     flash_definir('success', 'Foto trocada.');
     redirecionar($voltar);

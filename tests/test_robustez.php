@@ -33,7 +33,7 @@ teste('usuario_logado_inicia_sessao', iguais('{"id":7,"nome":"Ana","nivel":"agen
 // Falha do banco DEPOIS de conectar (ex.: tabelas não importadas) deve mostrar
 // a página amigável, sem "Fatal error", caminho de arquivo ou nome de tabela.
 $saida = rodar_php("<?php require $raiz . '/config/conexao.php';
-    mysqli_query(db_conectar(), 'SELECT * FROM tabela_que_nao_existe');");
+    consultar_ou_parar(db_conectar(), 'SELECT * FROM tabela_que_nao_existe');");
 teste('erro_sql_mostra_pagina_amigavel', str_contains($saida, 'Não foi possível conectar ao banco de dados')
     && !str_contains($saida, 'Fatal') && !str_contains($saida, 'tabela_que_nao_existe')
     && !str_contains($saida, '.php'));

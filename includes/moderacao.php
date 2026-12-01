@@ -47,10 +47,10 @@ function comentario_valido(string $comentario): bool
 function registrar_historico(mysqli $conn, int $denuncia_id, int $usuario_id, ?string $de, string $para,
                              ?string $comentario): void
 {
-    $stmt = mysqli_prepare($conn, 'INSERT INTO historico (denuncia_id, usuario_id, status_anterior, status_novo, comentario)
+    $stmt = preparar($conn, 'INSERT INTO historico (denuncia_id, usuario_id, status_anterior, status_novo, comentario)
         VALUES (?, ?, ?, ?, ?)');
     mysqli_stmt_bind_param($stmt, 'iisss', $denuncia_id, $usuario_id, $de, $para, $comentario);
-    mysqli_stmt_execute($stmt);
+    executar_ou_parar($conn, $stmt);
 }
 
 /**
@@ -60,52 +60,42 @@ function registrar_historico(mysqli $conn, int $denuncia_id, int $usuario_id, ?s
  */
 function versao_denuncia(mysqli $conn, int $id): string
 {
-    $stmt = mysqli_prepare($conn, 'SELECT titulo, descricao, endereco, ponto_referencia, categoria_id, bairro_id
+    $stmt = preparar($conn, 'SELECT titulo, descricao, endereco, ponto_referencia, categoria_id, bairro_id
         FROM denuncias WHERE id = ?');
     mysqli_stmt_bind_param($stmt, 'i', $id);
-    mysqli_stmt_execute($stmt);
-    $texto = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-    $fotos = array_map(fn($f) => [$f['id'], $f['arquivo'], $f['legenda']], fotos_da_denuncia($conn, $id));
+    executar_ou_parar($conn, $stmt);
+    $texto = mysqli_fetch_assoc(resultado($conn, $stmt));
+    $fotos = [];
+    foreach (fotos_da_denuncia($conn, $id) as $foto) {
+        $fotos[] = [$foto['id'], $foto['arquivo'], $foto['legenda']];
+    }
     return hash('sha256', json_encode([$texto, $fotos]));
 }
 
 /**
- * Roda uma ação de moderação: abre a transação, trava a denúncia, confere o
- * autor e o status esperado e chama $gravar($denuncia). Se $gravar devolver
- * uma mensagem, desfaz tudo e a repassa. Retorna null quando deu certo, ou a
- * mensagem de erro (e nada é gravado).
+ * Começa uma ação de moderação: abre a transação, trava a denúncia (FOR UPDATE)
+ * e confere o autor e o status esperado. Devolve a denúncia (array) para a ação
+ * continuar, ou a mensagem de erro (string) já com a transação desfeita.
+ * Quem recebe a denúncia grava o que precisa e chama confirmar_transacao().
  */
-function moderar(mysqli $conn, int $id, int $agente_id, string $status_esperado, callable $gravar): ?string
+function abrir_moderacao(mysqli $conn, int $id, int $agente_id, string $status_esperado): array|string
 {
-    mysqli_begin_transaction($conn);
-    try {
-        $stmt = mysqli_prepare($conn, 'SELECT id, autor_id, status, prioridade, agente_id
-            FROM denuncias WHERE id = ? FOR UPDATE');
-        mysqli_stmt_bind_param($stmt, 'i', $id);
-        mysqli_stmt_execute($stmt);
-        $denuncia = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    iniciar_transacao($conn);
+    $stmt = preparar($conn, 'SELECT id, autor_id, status, prioridade, agente_id
+        FROM denuncias WHERE id = ? FOR UPDATE');
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    executar_ou_parar($conn, $stmt);
+    $denuncia = mysqli_fetch_assoc(resultado($conn, $stmt));
 
-        $erro = null;
-        if ($denuncia === null || $denuncia['status'] !== $status_esperado) {
-            $erro = MSG_CONFLITO;
-        } elseif ((int) $denuncia['autor_id'] === $agente_id) {
-            $erro = MSG_PROPRIA;
-        }
-        if ($erro !== null) {
-            mysqli_rollback($conn);
-            return $erro;
-        }
-        $erro = $gravar($denuncia);
-        if (is_string($erro)) {
-            mysqli_rollback($conn);
-            return $erro;
-        }
-        mysqli_commit($conn);
-        return null;
-    } catch (Throwable $erro) {
+    if ($denuncia === null || $denuncia['status'] !== $status_esperado) {
         mysqli_rollback($conn);
-        throw $erro;
+        return MSG_CONFLITO;
     }
+    if ((int) $denuncia['autor_id'] === $agente_id) {
+        mysqli_rollback($conn);
+        return MSG_PROPRIA;
+    }
+    return $denuncia;
 }
 
 /**
@@ -122,20 +112,23 @@ function aprovar_denuncia(mysqli $conn, int $id, int $agente_id, string $priorid
     if (mb_strlen($comentario) > 1000) {
         return 'Escreva um comentário (5 a 1000 caracteres).';
     }
-    return moderar($conn, $id, $agente_id, 'pendente',
-        function () use ($conn, $id, $agente_id, $prioridade, $comentario, $versao): ?string {
-        // A linha está travada: as fotos do autor também não mudam agora.
-        if ($versao !== null && !hash_equals(versao_denuncia($conn, $id), $versao)) {
-            return MSG_CONTEUDO_MUDOU;
-        }
-        $stmt = mysqli_prepare($conn, "UPDATE denuncias SET status = 'aberta', prioridade = ?, agente_id = ?,
-            publicado_em = NOW() WHERE id = ?");
-        mysqli_stmt_bind_param($stmt, 'sii', $prioridade, $agente_id, $id);
-        mysqli_stmt_execute($stmt);
-        registrar_historico($conn, $id, $agente_id, 'pendente', 'aberta',
-            $comentario !== '' ? $comentario : 'Denúncia aprovada e publicada.');
-        return null;
-    });
+    $denuncia = abrir_moderacao($conn, $id, $agente_id, 'pendente');
+    if (is_string($denuncia)) {
+        return $denuncia;
+    }
+    // A linha está travada: as fotos do autor também não mudam agora.
+    if ($versao !== null && !hash_equals(versao_denuncia($conn, $id), $versao)) {
+        mysqli_rollback($conn);
+        return MSG_CONTEUDO_MUDOU;
+    }
+    $stmt = preparar($conn, "UPDATE denuncias SET status = 'aberta', prioridade = ?, agente_id = ?,
+        publicado_em = NOW() WHERE id = ?");
+    mysqli_stmt_bind_param($stmt, 'sii', $prioridade, $agente_id, $id);
+    executar_ou_parar($conn, $stmt);
+    registrar_historico($conn, $id, $agente_id, 'pendente', 'aberta',
+        $comentario !== '' ? $comentario : 'Denúncia aprovada e publicada.');
+    confirmar_transacao($conn);
+    return null;
 }
 
 /** pendente → rejeitada, com o motivo (que o cidadão vê). */
@@ -146,13 +139,17 @@ function rejeitar_denuncia(mysqli $conn, int $id, int $agente_id, string $motivo
     if ($tamanho < 5 || $tamanho > 255) {
         return 'Informe o motivo da rejeição (5 a 255 caracteres).';
     }
-    return moderar($conn, $id, $agente_id, 'pendente', function () use ($conn, $id, $agente_id, $motivo): void {
-        $stmt = mysqli_prepare($conn, "UPDATE denuncias SET status = 'rejeitada', motivo_rejeicao = ?, agente_id = ?
-            WHERE id = ?");
-        mysqli_stmt_bind_param($stmt, 'sii', $motivo, $agente_id, $id);
-        mysqli_stmt_execute($stmt);
-        registrar_historico($conn, $id, $agente_id, 'pendente', 'rejeitada', $motivo);
-    });
+    $denuncia = abrir_moderacao($conn, $id, $agente_id, 'pendente');
+    if (is_string($denuncia)) {
+        return $denuncia;
+    }
+    $stmt = preparar($conn, "UPDATE denuncias SET status = 'rejeitada', motivo_rejeicao = ?, agente_id = ?
+        WHERE id = ?");
+    mysqli_stmt_bind_param($stmt, 'sii', $motivo, $agente_id, $id);
+    executar_ou_parar($conn, $stmt);
+    registrar_historico($conn, $id, $agente_id, 'pendente', 'rejeitada', $motivo);
+    confirmar_transacao($conn);
+    return null;
 }
 
 /** Muda o status de uma denúncia publicada (aberta, em andamento, resolvida). */
@@ -166,16 +163,20 @@ function mudar_status(mysqli $conn, int $id, int $agente_id, string $de, string 
         return 'Explique a mudança no comentário (5 a 1000 caracteres).';
     }
     $comentario = limpar_texto_longo($comentario);
-    return moderar($conn, $id, $agente_id, $de, function () use ($conn, $id, $agente_id, $de, $para, $comentario): void {
-        // resolvido_em: preenchido ao resolver, limpo ao reabrir.
-        $stmt = mysqli_prepare($conn, "UPDATE denuncias SET status = ?,
-            agente_id = COALESCE(agente_id, ?),
-            resolvido_em = IF(? = 'resolvida', NOW(), NULL)
-            WHERE id = ?");
-        mysqli_stmt_bind_param($stmt, 'sisi', $para, $agente_id, $para, $id);
-        mysqli_stmt_execute($stmt);
-        registrar_historico($conn, $id, $agente_id, $de, $para, $comentario);
-    });
+    $denuncia = abrir_moderacao($conn, $id, $agente_id, $de);
+    if (is_string($denuncia)) {
+        return $denuncia;
+    }
+    // resolvido_em: preenchido ao resolver, limpo ao reabrir.
+    $stmt = preparar($conn, "UPDATE denuncias SET status = ?,
+        agente_id = COALESCE(agente_id, ?),
+        resolvido_em = IF(? = 'resolvida', NOW(), NULL)
+        WHERE id = ?");
+    mysqli_stmt_bind_param($stmt, 'sisi', $para, $agente_id, $para, $id);
+    executar_ou_parar($conn, $stmt);
+    registrar_historico($conn, $id, $agente_id, $de, $para, $comentario);
+    confirmar_transacao($conn);
+    return null;
 }
 
 /** Muda a prioridade de uma denúncia publicada e registra no histórico. */
@@ -187,18 +188,20 @@ function mudar_prioridade(mysqli $conn, int $id, int $agente_id, string $de_stat
     if (!in_array($de_status, STATUS_PUBLICOS, true)) {
         return MSG_TRANSICAO;
     }
-    return moderar($conn, $id, $agente_id, $de_status,
-        function (array $denuncia) use ($conn, $id, $agente_id, $de_status, $prioridade): void {
-            if ($denuncia['prioridade'] === $prioridade) {
-                return; // nada mudou: não polui o histórico
-            }
-            $stmt = mysqli_prepare($conn, 'UPDATE denuncias SET prioridade = ?, agente_id = COALESCE(agente_id, ?)
-                WHERE id = ?');
-            mysqli_stmt_bind_param($stmt, 'sii', $prioridade, $agente_id, $id);
-            mysqli_stmt_execute($stmt);
-            registrar_historico($conn, $id, $agente_id, $de_status, $de_status, 'Prioridade alterada de '
-                . rotulo_prioridade($denuncia['prioridade']) . ' para ' . rotulo_prioridade($prioridade) . '.');
-        });
+    $denuncia = abrir_moderacao($conn, $id, $agente_id, $de_status);
+    if (is_string($denuncia)) {
+        return $denuncia;
+    }
+    if ($denuncia['prioridade'] !== $prioridade) { // igual: nada muda, e o histórico não ganha linha à toa
+        $stmt = preparar($conn, 'UPDATE denuncias SET prioridade = ?, agente_id = COALESCE(agente_id, ?)
+            WHERE id = ?');
+        mysqli_stmt_bind_param($stmt, 'sii', $prioridade, $agente_id, $id);
+        executar_ou_parar($conn, $stmt);
+        registrar_historico($conn, $id, $agente_id, $de_status, $de_status, 'Prioridade alterada de '
+            . rotulo_prioridade($denuncia['prioridade']) . ' para ' . rotulo_prioridade($prioridade) . '.');
+    }
+    confirmar_transacao($conn);
+    return null;
 }
 
 /** Comentário no histórico sem mudar o status (só em denúncias publicadas). */
@@ -211,9 +214,13 @@ function comentar_denuncia(mysqli $conn, int $id, int $agente_id, string $de_sta
         return MSG_TRANSICAO;
     }
     $comentario = limpar_texto_longo($comentario);
-    return moderar($conn, $id, $agente_id, $de_status, function () use ($conn, $id, $agente_id, $de_status, $comentario): void {
-        registrar_historico($conn, $id, $agente_id, $de_status, $de_status, $comentario);
-    });
+    $denuncia = abrir_moderacao($conn, $id, $agente_id, $de_status);
+    if (is_string($denuncia)) {
+        return $denuncia;
+    }
+    registrar_historico($conn, $id, $agente_id, $de_status, $de_status, $comentario);
+    confirmar_transacao($conn);
+    return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -279,7 +286,7 @@ function contar_fila(mysqli $conn, string $status, array $filtros): int
 function resumo_fila(mysqli $conn): array
 {
     $resumo = array_fill_keys(STATUS_FILA, 0);
-    $resultado = mysqli_query($conn, 'SELECT status, COUNT(*) AS qtd FROM denuncias GROUP BY status');
+    $resultado = consultar_ou_parar($conn, 'SELECT status, COUNT(*) AS qtd FROM denuncias GROUP BY status');
     while ($linha = mysqli_fetch_assoc($resultado)) {
         $resumo[$linha['status']] = (int) $linha['qtd'];
     }
