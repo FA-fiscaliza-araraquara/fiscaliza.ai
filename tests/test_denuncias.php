@@ -173,6 +173,14 @@ teste('listar_publicas_filtros', count($todas) === 4
     && iguais(1, contar_publicas($conn, ['categoria_id' => 3]))
     && array_key_exists('total_fotos', $todas[0]) && array_key_exists('capa', $todas[0]));
 
+// Etapa 7: a busca da página inicial também procura pelo nome do bairro.
+$nome_bairro1 = mysqli_fetch_row(mysqli_query($conn, 'SELECT nome FROM bairros WHERE id = 1'))[0];
+$nome_bairro_vazio = mysqli_fetch_row(mysqli_query($conn, 'SELECT nome FROM bairros WHERE id = 200'))[0];
+teste('listar_publicas_busca_por_bairro',
+    iguais(4, contar_publicas($conn, ['busca' => $nome_bairro1]))
+    && iguais(4, count(listar_publicas($conn, ['busca' => mb_strtoupper($nome_bairro1)], $ordem_pub, $pag)))
+    && iguais(0, contar_publicas($conn, ['busca' => $nome_bairro_vazio])));
+
 $ordem_aut = ordenacao(['enviada' => 'd.criado_em'], 'enviada', null, null, 'desc');
 $minhas = listar_do_autor($conn, $id_autor, null, $ordem_aut, $pag);
 $rejeitadas = listar_do_autor($conn, $id_autor, 'rejeitada', $ordem_aut, $pag);

@@ -261,10 +261,12 @@ function filtro_publicas(array $filtros): array
     $tipos = '';
     $valores = [];
     if (($filtros['busca'] ?? '') !== '') {
+        // Procura no título, na descrição e no nome do bairro (a busca da página inicial é por bairro).
         $termo = termo_like($filtros['busca']);
-        $sql .= ' AND (d.titulo LIKE ? OR d.descricao LIKE ?)';
-        $tipos .= 'ss';
-        array_push($valores, $termo, $termo);
+        $sql .= ' AND (d.titulo LIKE ? OR d.descricao LIKE ?
+            OR d.bairro_id IN (SELECT id FROM bairros WHERE nome LIKE ?))';
+        $tipos .= 'sss';
+        array_push($valores, $termo, $termo, $termo);
     }
     foreach (['categoria_id', 'bairro_id'] as $campo) {
         if ((int) ($filtros[$campo] ?? 0) > 0) {

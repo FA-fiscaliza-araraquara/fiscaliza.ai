@@ -50,7 +50,7 @@ $pagina_cheia = $pagina_cheia ?? false;
                 <i class="bi bi-shield-check" aria-hidden="true"></i> Você está na área da equipe da prefeitura.
             <?php else: ?>
                 <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
-                Este canal não atende emergências. Em caso de risco, ligue <strong>199</strong> (Defesa Civil) ou <strong>193</strong> (Bombeiros).
+                Não é canal de emergência: ligue <strong>199</strong> (Defesa Civil) ou <strong>193</strong> (Bombeiros).
             <?php endif; ?>
         </p>
         <div class="faixa-botoes" role="group" aria-label="Acessibilidade">
