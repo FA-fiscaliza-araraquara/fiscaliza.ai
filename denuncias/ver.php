@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/usuarios.php';
 
 $conn = db_conectar();
 iniciar_sessao();
+sincronizar_sessao($conn); // nível e situação atuais antes de decidir o que mostrar
 $usuario = usuario_logado();
 
 $id = (int) get_texto('id');

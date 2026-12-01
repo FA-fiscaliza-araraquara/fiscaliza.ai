@@ -284,6 +284,23 @@ function adicionar_fotos(mysqli $conn, int $denuncia_id, array $arquivos, ?calla
     salvar_fotos_ou_desfazer($conn, $denuncia_id, $arquivos, $mover);
 }
 
+/**
+ * Exclusão feita pelo cidadão: só a própria denúncia e só enquanto pendente,
+ * conferido no próprio DELETE. Os arquivos só são apagados se a linha saiu.
+ */
+function excluir_denuncia_pendente(mysqli $conn, int $id, int $autor_id): bool
+{
+    $arquivos = array_column(fotos_da_denuncia($conn, $id), 'arquivo');
+    $stmt = mysqli_prepare($conn, "DELETE FROM denuncias WHERE id = ? AND autor_id = ? AND status = 'pendente'");
+    mysqli_stmt_bind_param($stmt, 'ii', $id, $autor_id);
+    mysqli_stmt_execute($stmt);
+    if (mysqli_stmt_affected_rows($stmt) === 0) {
+        return false;
+    }
+    array_map('apagar_arquivo', $arquivos);
+    return true;
+}
+
 /** Exclui a denúncia: primeiro os arquivos das fotos, depois a linha (fotos e histórico vão em cascata). */
 function excluir_denuncia(mysqli $conn, int $id): void
 {

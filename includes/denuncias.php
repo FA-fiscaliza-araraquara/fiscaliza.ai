@@ -161,13 +161,24 @@ function criar_denuncia(mysqli $conn, array $limpos, int $autor_id): int
     }
 }
 
-function atualizar_denuncia(mysqli $conn, int $id, array $limpos): void
+/**
+ * Grava a edição do autor. A condição "é do autor e ainda está pendente" vai no
+ * próprio SQL: se um agente aprovou no meio tempo, nada muda e retorna false.
+ */
+function atualizar_denuncia(mysqli $conn, int $id, int $autor_id, array $limpos): bool
 {
-    $stmt = mysqli_prepare($conn, 'UPDATE denuncias SET titulo = ?, descricao = ?, endereco = ?,
-        ponto_referencia = ?, categoria_id = ?, bairro_id = ? WHERE id = ?');
-    mysqli_stmt_bind_param($stmt, 'ssssiii', $limpos['titulo'], $limpos['descricao'], $limpos['endereco'],
-        $limpos['ponto_referencia'], $limpos['categoria_id'], $limpos['bairro_id'], $id);
+    $stmt = mysqli_prepare($conn, "UPDATE denuncias SET titulo = ?, descricao = ?, endereco = ?,
+        ponto_referencia = ?, categoria_id = ?, bairro_id = ?
+        WHERE id = ? AND autor_id = ? AND status = 'pendente'");
+    mysqli_stmt_bind_param($stmt, 'ssssiiii', $limpos['titulo'], $limpos['descricao'], $limpos['endereco'],
+        $limpos['ponto_referencia'], $limpos['categoria_id'], $limpos['bairro_id'], $id, $autor_id);
     mysqli_stmt_execute($stmt);
+    if (mysqli_stmt_affected_rows($stmt) > 0) {
+        return true;
+    }
+    // Nada mudou: ou não pode, ou o autor salvou sem alterar nada (aí ainda é dele e pendente).
+    $denuncia = buscar_denuncia($conn, $id);
+    return $denuncia !== null && (int) $denuncia['autor_id'] === $autor_id && $denuncia['status'] === 'pendente';
 }
 
 /** A denúncia com categoria, ícone, bairro, autor e agente; null se não existir. */

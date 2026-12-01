@@ -96,6 +96,20 @@ teste('excluir_denuncia_apaga_fotos', !is_file($pasta_teste . '/' . $f1) && !is_
     && iguais(null, buscar_denuncia($conn, $id_den))
     && iguais([], fotos_da_denuncia($conn, $id_den)));
 
+// O cidadão só exclui a própria denúncia enquanto pendente (conferido no SQL).
+$id_ex = denuncia_teste($conn);
+$arq_ex = buscar_foto($conn, salvar_foto($conn, $id_ex, arquivo_teste('foto.png'), null, 'copy'))['arquivo'];
+$de_outro = excluir_denuncia_pendente($conn, $id_ex, 99);
+mysqli_query($conn, "UPDATE denuncias SET status = 'aberta' WHERE id = $id_ex");
+$ja_aprovada = excluir_denuncia_pendente($conn, $id_ex, 1);
+$ainda_existe = buscar_denuncia($conn, $id_ex) !== null && is_file($pasta_teste . '/' . $arq_ex);
+mysqli_query($conn, "UPDATE denuncias SET status = 'pendente' WHERE id = $id_ex");
+$do_autor = excluir_denuncia_pendente($conn, $id_ex, 1);
+teste('excluir_denuncia_pendente_so_do_autor', $de_outro === false && $ja_aprovada === false && $ainda_existe
+    && $do_autor === true
+    && iguais(null, buscar_denuncia($conn, $id_ex))
+    && !is_file($pasta_teste . '/' . $arq_ex));
+
 $autor = ['id' => 1, 'nivel' => 'cidadao'];
 $outro = ['id' => 99, 'nivel' => 'cidadao'];
 $agente = ['id' => 98, 'nivel' => 'agente'];

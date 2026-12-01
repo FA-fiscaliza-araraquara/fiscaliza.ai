@@ -34,7 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $validacao = validar_denuncia($conn, $valores, $denuncia);
     $erros = $validacao['erros'];
     if (!$erros) {
-        atualizar_denuncia($conn, $id, $validacao['limpos']);
+        if (!atualizar_denuncia($conn, $id, usuario_logado()['id'], $validacao['limpos'])) {
+            flash_definir('danger', 'Esta denúncia não pode mais ser alterada.');
+            redirecionar('/fiscaliza/denuncias/ver.php?id=' . $id);
+        }
         flash_definir('success', 'Denúncia atualizada.');
         redirecionar('/fiscaliza/denuncias/ver.php?id=' . $id);
     }
