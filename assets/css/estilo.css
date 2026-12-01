@@ -1067,9 +1067,95 @@ th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
 
 /* ---------- Moderação: fila ---------- */
 
-.abas-fila { margin-bottom: 1rem; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
-.abas-fila .nav-link { color: var(--fz-tinta); font-weight: 600; white-space: nowrap; }
-.abas-fila .nav-link.active { color: var(--fz-primaria); border-top: 3px solid var(--fz-primaria); }
+/* Números do topo da fila */
+.resumo-fila {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.resumo-fila > div {
+    background: #fff;
+    border: 1px solid var(--fz-linha);
+    border-radius: var(--fz-raio);
+    padding: 1rem 1.25rem;
+    color: var(--fz-texto-2);
+}
+
+.resumo-fila strong { display: block; font-size: 2rem; line-height: 1.1; color: var(--fz-azul-tinta); }
+
+/* Abas em pílulas, com a contagem de cada uma */
+.abas-fila {
+    display: flex;
+    gap: .35rem;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 1.25rem;
+    padding: .35rem;
+    list-style: none;
+    background: #fff;
+    border: 1px solid var(--fz-linha);
+    border-radius: 999px;
+    overflow-x: auto;
+}
+
+.aba-fila {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .55rem 1rem;
+    border-radius: 999px;
+    color: var(--fz-tinta);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.aba-fila:hover { background: var(--fz-azul-claro); }
+.aba-fila.ativa { background: var(--fz-azul-escuro); color: #fff; }
+.aba-fila.ativa .contagem-aba { background: #fff; color: var(--fz-azul-tinta); }
+.aba-fila.ativa .contagem-alerta { background: var(--fz-laranja); color: var(--fz-laranja-tinta); }
+
+/* Cada denúncia da fila é um cartão: foto, dados e o botão Avaliar */
+.lista-casos { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .85rem; }
+
+.caso {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr) auto;
+    gap: 1.25rem;
+    align-items: center;
+    padding: 1rem 1.25rem;
+    background: #fff;
+    border: 1px solid var(--fz-linha);
+    border-radius: var(--fz-raio);
+}
+
+.caso-foto { width: 8rem; height: 6rem; border-radius: 12px; object-fit: cover; }
+
+.caso-foto-vazia {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--fz-azul-claro);
+    color: var(--fz-azul-escuro);
+    font-size: 2rem;
+}
+
+.caso-meta { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; margin: 0; color: var(--fz-texto-2); font-size: .95rem; }
+.caso-espera { color: var(--fz-laranja-escura); font-weight: 700; }
+.caso-titulo { font-size: 1.25rem; margin: .3rem 0; }
+.caso-titulo a { color: var(--fz-tinta); text-decoration: none; }
+.caso-titulo a:hover { color: var(--fz-azul-escuro); text-decoration: underline; }
+
+@media (max-width: 767.98px) {
+    .resumo-fila { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    .resumo-fila > div { padding: .65rem .85rem; font-size: .9rem; }
+    .resumo-fila strong { font-size: 1.5rem; }
+    .caso { grid-template-columns: 5rem minmax(0, 1fr); gap: .85rem; }
+    .caso-foto { width: 5rem; height: 5rem; }
+    .caso > .btn { grid-column: 1 / -1; }
+}
 
 .contagem-aba {
     display: inline-block;
@@ -1083,9 +1169,9 @@ th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
     text-align: center;
 }
 
-.contagem-alerta { background: var(--fz-laranja); color: #fff; }
+.contagem-alerta { background: var(--fz-laranja); color: var(--fz-laranja-tinta); font-weight: 700; }
 
-.filtros-fila { margin-top: 0; }
+.filtros-fila { margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
 
 /* ---------- Moderação: painel na página da denúncia ---------- */
 
@@ -1279,3 +1365,9 @@ html.alto-contraste .linha-tempo small, html.alto-contraste .linha-tempo li > i,
 .vazio-convite p { font-size: 1.1rem; }
 
 html.alto-contraste .cartao-capa-vazia { background: #000 !important; color: #fff !important; }
+
+html.alto-contraste .resumo-fila > div, html.alto-contraste .abas-fila, html.alto-contraste .caso,
+html.alto-contraste .caso-foto-vazia { background: #000 !important; color: #fff !important; border-color: #fff !important; }
+html.alto-contraste .aba-fila { color: #ffeb3b !important; }
+html.alto-contraste .aba-fila.ativa { background: #ffeb3b !important; color: #000 !important; }
+html.alto-contraste .caso-meta, html.alto-contraste .caso-espera, html.alto-contraste .resumo-fila strong { color: #fff !important; }

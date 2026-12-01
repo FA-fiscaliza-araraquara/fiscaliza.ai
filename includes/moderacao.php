@@ -54,6 +54,22 @@ function registrar_historico(mysqli $conn, int $denuncia_id, int $usuario_id, ?s
 }
 
 /**
+ * Há quanto tempo a denúncia espera, contando dias do calendário
+ * ("Enviada hoje", "Esperando há 1 dia", "Esperando há 5 dias").
+ * $agora existe para os testes; na página fica a data de hoje.
+ */
+function dias_esperando(string $criado_em, ?string $agora = null): string
+{
+    $dia_envio = strtotime(substr($criado_em, 0, 10));
+    $hoje = strtotime(substr($agora ?? date('Y-m-d'), 0, 10));
+    $dias = (int) round(($hoje - $dia_envio) / 86400); // round: o horário de verão não atrapalha
+    if ($dias <= 0) {
+        return 'Enviada hoje';
+    }
+    return 'Esperando há ' . $dias . ($dias === 1 ? ' dia' : ' dias');
+}
+
+/**
  * "Versão" do conteúdo que o agente está vendo: texto da denúncia + fotos.
  * O formulário de aprovação envia a versão da página; se o autor editou algo
  * no meio tempo, as versões não batem e a aprovação é recusada.
@@ -262,8 +278,9 @@ function listar_fila(mysqli $conn, string $status, array $filtros, array $ordem,
 {
     [$where, $tipos, $valores] = filtro_fila($status, $filtros);
     $sql = "SELECT d.id, d.titulo, d.status, d.prioridade, d.criado_em, d.publicado_em, d.autor_id,
-            c.nome AS categoria, b.nome AS bairro, a.nome AS autor_nome, g.nome AS agente_nome,
-            (SELECT COUNT(*) FROM fotos f WHERE f.denuncia_id = d.id) AS total_fotos
+            c.nome AS categoria, c.icone, b.nome AS bairro, a.nome AS autor_nome, g.nome AS agente_nome,
+            (SELECT COUNT(*) FROM fotos f WHERE f.denuncia_id = d.id) AS total_fotos,
+            (SELECT f.arquivo FROM fotos f WHERE f.denuncia_id = d.id ORDER BY f.id LIMIT 1) AS capa
         FROM denuncias d
         JOIN categorias c ON c.id = d.categoria_id
         JOIN bairros b ON b.id = d.bairro_id

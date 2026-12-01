@@ -182,3 +182,9 @@ mysqli_query($conn, "DELETE FROM fotos WHERE denuncia_id = $dv");
 // Limpeza
 mysqli_query($conn, "DELETE FROM denuncias WHERE autor_id IN ($id_cida, $id_gil)");
 mysqli_query($conn, "DELETE FROM usuarios WHERE id IN ($id_cida, $id_gil)");
+
+// Quanto tempo a denúncia espera avaliação (cartões da fila de moderação).
+teste('dias_esperando', iguais('Enviada hoje', dias_esperando('2026-12-01 08:00:00', '2026-12-01 23:00:00'))
+    && iguais('Esperando há 1 dia', dias_esperando('2026-11-30 23:00:00', '2026-12-01 08:00:00'))
+    && iguais('Esperando há 5 dias', dias_esperando('2026-11-26 10:00:00', '2026-12-01 09:00:00'))
+    && iguais('Enviada hoje', dias_esperando('2026-12-02 10:00:00', '2026-12-01 09:00:00')));
