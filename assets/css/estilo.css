@@ -572,3 +572,25 @@ th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
 
 .linha-tempo time { display: block; font-size: .85rem; color: #5b646a; margin-top: .25rem; }
 .linha-tempo p { margin: .35rem 0 0; }
+
+/* ---------- Moderação: fila ---------- */
+
+.abas-fila { margin-bottom: 1rem; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+.abas-fila .nav-link { color: var(--fz-tinta); font-weight: 600; white-space: nowrap; }
+.abas-fila .nav-link.active { color: var(--fz-primaria); border-top: 3px solid var(--fz-primaria); }
+
+.contagem-aba {
+    display: inline-block;
+    min-width: 1.6rem;
+    margin-left: .25rem;
+    padding: .05rem .45rem;
+    border-radius: 999px;
+    background: #eceff1;
+    color: #4a5258;
+    font-size: .8rem;
+    text-align: center;
+}
+
+.contagem-alerta { background: var(--fz-laranja); color: #fff; }
+
+.filtros-fila { margin-top: 0; }
