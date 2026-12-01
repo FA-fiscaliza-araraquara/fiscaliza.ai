@@ -7,13 +7,41 @@ require_once __DIR__ . '/moderacao.php';
 require_once __DIR__ . '/listagem.php';
 require_once __DIR__ . '/usuarios.php';
 
-/** Data Y-m-d válida (checkdate), ou null. */
+/**
+ * Colunas ordenáveis de cada relatório (lista branca: chave da URL => expressão SQL).
+ * "x IS NULL, x" deixa os valores vazios ("—") sempre por último, nos dois sentidos,
+ * porque a direção (ASC/DESC) só é acrescentada ao último termo.
+ */
+const ORDEM_REL_DENUNCIAS = [
+    'codigo' => 'd.id', 'titulo' => 'd.titulo', 'categoria' => 'c.nome', 'bairro' => 'b.nome',
+    'status' => 'd.status', 'prioridade' => SQL_ORDEM_PRIORIDADE, 'enviada' => 'd.criado_em',
+    'publicada' => 'd.publicado_em IS NULL, d.publicado_em',
+];
+const ORDEM_REL_BAIRROS = [
+    'bairro' => 'bairro', 'regiao' => 'regiao IS NULL, regiao', 'abertas' => 'abertas',
+    'em_andamento' => 'em_andamento', 'resolvidas' => 'resolvidas', 'total' => 'total',
+];
+const ORDEM_REL_CATEGORIAS = [
+    'categoria' => 'categoria', 'total' => 'total', 'resolvidas' => 'resolvidas',
+    'percentual' => 'percentual_ordem IS NULL, percentual_ordem',
+];
+const ORDEM_REL_AGENTES = [
+    'nome' => 'nome_completo', 'nivel' => 'u.nivel', 'avaliadas' => 'avaliadas', 'aprovadas' => 'aprovadas',
+    'rejeitadas' => 'rejeitadas', 'resolvidas' => 'resolvidas', 'dias' => 'dias_ordem IS NULL, dias_ordem',
+];
+const ORDEM_REL_USUARIOS = [
+    'nome' => 'nome_completo', 'email' => 'u.email', 'nivel' => 'u.nivel', 'situacao' => 'u.ativo',
+    'cadastro' => 'u.criado_em', 'denuncias' => 'total_denuncias',
+];
+
+/** Data Y-m-d válida (checkdate) e com ano entre 2000 e 2100, ou null. */
 function data_ou_null(string $data): ?string
 {
     if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $data, $p) || !checkdate((int) $p[2], (int) $p[3], (int) $p[1])) {
         return null;
     }
-    return $data;
+    $ano = (int) $p[1];
+    return ($ano >= 2000 && $ano <= 2100) ? $data : null;
 }
 
 /**
@@ -28,7 +56,7 @@ function periodo_valido(string $de, string $ate): array
     $ate_ok = data_ou_null($ate);
     $aviso = null;
     if (($de !== '' && $de_ok === null) || ($ate !== '' && $ate_ok === null)) {
-        $aviso = 'Data inválida no período: o filtro foi ignorado.';
+        $aviso = 'Data inválida no período: essa data foi ignorada.';
     }
     if ($de_ok !== null && $ate_ok !== null && $de_ok > $ate_ok) {
         return ['de' => null, 'ate' => null, 'aviso' => 'A data inicial não pode ser depois da final.'];

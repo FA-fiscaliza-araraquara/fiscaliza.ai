@@ -13,10 +13,7 @@ $filtros = [
     'nivel' => nivel_valido(get_texto('nivel')) ? get_texto('nivel') : null,
     'ativo' => in_array(get_texto('ativo'), ['0', '1'], true) ? get_texto('ativo') : null,
 ];
-$ordem = ordenacao(
-    ['nome' => 'nome_completo', 'email' => 'u.email', 'nivel' => 'u.nivel', 'situacao' => 'u.ativo',
-     'cadastro' => 'u.criado_em', 'denuncias' => 'total_denuncias'],
-    'nome', $_GET['ordem'] ?? null, $_GET['dir'] ?? null
+$ordem = ordenacao(ORDEM_REL_USUARIOS, 'nome', $_GET['ordem'] ?? null, $_GET['dir'] ?? null
 );
 $total = contar_relatorio_usuarios($conn, $filtros);
 $paginas = paginacao($total, 25, $_GET['pagina'] ?? 1);
@@ -90,6 +87,7 @@ require __DIR__ . '/../includes/cabecalho.php';
         </tbody>
     </table>
     </div>
+    <?= pagina_impressa($paginas) ?>
     <div class="nao-imprimir"><?= html_paginacao($paginas) ?></div>
 <?php endif; ?>
 

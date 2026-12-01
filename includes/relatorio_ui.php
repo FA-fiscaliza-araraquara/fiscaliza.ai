@@ -79,6 +79,16 @@ function botoes_filtro(string $url_limpar): string
         . '<a class="btn btn-link" href="' . e($url_limpar) . '">Limpar</a></div>';
 }
 
+/** Na impressão, avisa qual página está saindo quando o relatório tem várias. */
+function pagina_impressa(array $paginacao): string
+{
+    if ($paginacao['paginas'] <= 1) {
+        return '';
+    }
+    return '<p class="impresso-em">Página ' . (int) $paginacao['pagina'] . ' de ' . (int) $paginacao['paginas']
+        . ' (para imprimir outra página, navegue até ela e clique em Imprimir de novo).</p>';
+}
+
 function vazio_relatorio(): string
 {
     return '<div class="vazio">Nenhum dado para esses filtros.</div>';

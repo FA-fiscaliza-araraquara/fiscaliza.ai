@@ -14,10 +14,7 @@ $filtros = [
     'categoria_id' => (int) get_texto('categoria'),
     'bairro_id'    => (int) get_texto('bairro'),
 ];
-$ordem = ordenacao(
-    ['codigo' => 'd.id', 'titulo' => 'd.titulo', 'categoria' => 'c.nome', 'bairro' => 'b.nome', 'status' => 'd.status',
-     'prioridade' => SQL_ORDEM_PRIORIDADE, 'enviada' => 'd.criado_em', 'publicada' => 'd.publicado_em'],
-    'enviada', $_GET['ordem'] ?? null, $_GET['dir'] ?? null, 'desc'
+$ordem = ordenacao(ORDEM_REL_DENUNCIAS, 'enviada', $_GET['ordem'] ?? null, $_GET['dir'] ?? null, 'desc'
 );
 $total = contar_relatorio_denuncias($conn, $filtros);
 $paginas = paginacao($total, 25, $_GET['pagina'] ?? 1);
@@ -104,6 +101,7 @@ require __DIR__ . '/../includes/cabecalho.php';
         </tbody>
     </table>
     </div>
+    <?= pagina_impressa($paginas) ?>
     <div class="nao-imprimir"><?= html_paginacao($paginas) ?></div>
 <?php endif; ?>
 

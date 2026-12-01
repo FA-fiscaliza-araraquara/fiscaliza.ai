@@ -36,9 +36,9 @@ $marco = ['de' => '2026-03-01', 'ate' => '2026-03-31'];
 teste('periodo_valido',
     iguais(['de' => '2026-03-01', 'ate' => '2026-03-31', 'aviso' => null], periodo_valido('2026-03-01', '2026-03-31'))
     && iguais(['de' => null, 'ate' => null, 'aviso' => null], periodo_valido('', ''))
-    && iguais(['de' => null, 'ate' => '2026-03-31', 'aviso' => 'Data inválida no período: o filtro foi ignorado.'],
+    && iguais(['de' => null, 'ate' => '2026-03-31', 'aviso' => 'Data inválida no período: essa data foi ignorada.'],
         periodo_valido('2026-02-30', '2026-03-31'))
-    && iguais('Data inválida no período: o filtro foi ignorado.', periodo_valido('abc', '')['aviso'])
+    && iguais('Data inválida no período: essa data foi ignorada.', periodo_valido('abc', '')['aviso'])
     && iguais(['de' => null, 'ate' => null, 'aviso' => 'A data inicial não pode ser depois da final.'],
         periodo_valido('2026-12-01', '2026-11-01')));
 
@@ -166,6 +166,45 @@ teste('relatorio_usuarios_conta_denuncias', iguais(4, (int) $linha_cd['total_den
 mysqli_query($conn, "DELETE FROM denuncias WHERE autor_id = $cd");
 mysqli_query($conn, "DELETE FROM historico WHERE usuario_id IN ($cd, $ag1, $ag2)");
 mysqli_query($conn, "DELETE FROM usuarios WHERE id IN ($cd, $ag1, $ag2)");
+
+// ---- Revisão da etapa 6 ----
+
+// Ano absurdo passava no checkdate e esvaziava o relatório sem aviso.
+teste('periodo_ano_absurdo',
+    iguais(['de' => null, 'ate' => null, 'aviso' => 'Data inválida no período: essa data foi ignorada.'], periodo_valido('', '9999-12-31'))
+    && iguais(null, periodo_valido('0001-01-01', '')['de'])
+    && iguais('2000-01-01', periodo_valido('2000-01-01', '')['de']));
+
+// Todas as colunas ordenáveis de todos os relatórios, nos dois sentidos, sem erro de SQL.
+$sem_erro = true;
+$todas = [
+    'denuncias'  => [ORDEM_REL_DENUNCIAS, fn($o) => relatorio_denuncias($conn, [], $o, $tudo)],
+    'bairros'    => [ORDEM_REL_BAIRROS, fn($o) => relatorio_por_bairro($conn, ['todos' => true], $o, $tudo)],
+    'categorias' => [ORDEM_REL_CATEGORIAS, fn($o) => relatorio_por_categoria($conn, [], $o)],
+    'agentes'    => [ORDEM_REL_AGENTES, fn($o) => relatorio_desempenho($conn, [], $o)],
+    'usuarios'   => [ORDEM_REL_USUARIOS, fn($o) => relatorio_usuarios($conn, [], $o, $tudo)],
+];
+foreach ($todas as $nome => [$colunas, $rodar]) {
+    foreach (array_keys($colunas) as $chave) {
+        foreach (['asc', 'desc'] as $dir) {
+            try {
+                $rodar(ordenacao($colunas, $chave, $chave, $dir));
+            } catch (mysqli_sql_exception $erro) {
+                $sem_erro = iguais("$nome/$chave/$dir sem erro", $erro->getMessage()) && false;
+            }
+        }
+    }
+}
+teste('relatorios_todas_as_ordenacoes', $sem_erro);
+
+// "—" (sem valor) fica sempre por último, nos dois sentidos.
+$cat_asc = relatorio_por_categoria($conn, [], ordenacao(ORDEM_REL_CATEGORIAS, 'percentual', 'percentual', 'asc'));
+$cat_desc = relatorio_por_categoria($conn, [], ordenacao(ORDEM_REL_CATEGORIAS, 'percentual', 'percentual', 'desc'));
+$perc_asc = array_column($cat_asc, 'percentual');
+$perc_desc = array_column($cat_desc, 'percentual');
+teste('relatorios_nulos_por_ultimo', $perc_asc[0] !== null && end($perc_asc) === null
+    && $perc_desc[0] !== null && end($perc_desc) === null
+    && $perc_asc[0] <= $perc_asc[1] && $perc_desc[0] >= $perc_desc[1]);
 
 // Limpeza
 mysqli_query($conn, "DELETE FROM denuncias WHERE titulo LIKE 'RelTeste %'");

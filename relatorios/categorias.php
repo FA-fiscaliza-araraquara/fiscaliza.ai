@@ -7,9 +7,7 @@ $conn = db_conectar();
 
 $periodo = periodo_da_url();
 $filtros = ['de' => $periodo['de'], 'ate' => $periodo['ate']];
-$ordem = ordenacao(
-    ['categoria' => 'categoria', 'total' => 'total', 'resolvidas' => 'resolvidas', 'percentual' => 'percentual_ordem'],
-    'total', $_GET['ordem'] ?? null, $_GET['dir'] ?? null, 'desc'
+$ordem = ordenacao(ORDEM_REL_CATEGORIAS, 'total', $_GET['ordem'] ?? null, $_GET['dir'] ?? null, 'desc'
 );
 $linhas = relatorio_por_categoria($conn, $filtros, $ordem);
 $totais = totais_por_categoria($conn, $filtros);

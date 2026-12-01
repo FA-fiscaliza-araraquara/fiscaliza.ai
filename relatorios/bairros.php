@@ -12,10 +12,7 @@ $filtros = [
     'busca' => get_texto('busca'),
     'todos' => get_texto('todos') === '1',
 ];
-$ordem = ordenacao(
-    ['bairro' => 'bairro', 'regiao' => 'regiao', 'abertas' => 'abertas', 'em_andamento' => 'em_andamento',
-     'resolvidas' => 'resolvidas', 'total' => 'total'],
-    'total', $_GET['ordem'] ?? null, $_GET['dir'] ?? null, 'desc'
+$ordem = ordenacao(ORDEM_REL_BAIRROS, 'total', $_GET['ordem'] ?? null, $_GET['dir'] ?? null, 'desc'
 );
 $quantos = contar_relatorio_por_bairro($conn, $filtros);
 $paginas = paginacao($quantos, 30, $_GET['pagina'] ?? 1);
@@ -83,6 +80,7 @@ require __DIR__ . '/../includes/cabecalho.php';
         </tr></tfoot>
     </table>
     </div>
+    <?= pagina_impressa($paginas) ?>
     <div class="nao-imprimir"><?= html_paginacao($paginas) ?></div>
 <?php endif; ?>
 

@@ -7,10 +7,7 @@ $conn = db_conectar();
 
 $periodo = periodo_da_url();
 $filtros = ['de' => $periodo['de'], 'ate' => $periodo['ate']];
-$ordem = ordenacao(
-    ['nome' => 'nome_completo', 'nivel' => 'u.nivel', 'avaliadas' => 'avaliadas', 'aprovadas' => 'aprovadas',
-     'rejeitadas' => 'rejeitadas', 'resolvidas' => 'resolvidas', 'dias' => 'dias_ordem'],
-    'avaliadas', $_GET['ordem'] ?? null, $_GET['dir'] ?? null, 'desc'
+$ordem = ordenacao(ORDEM_REL_AGENTES, 'avaliadas', $_GET['ordem'] ?? null, $_GET['dir'] ?? null, 'desc'
 );
 $linhas = relatorio_desempenho($conn, $filtros, $ordem);
 
