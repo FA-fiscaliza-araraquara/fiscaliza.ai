@@ -36,7 +36,8 @@ $sucesso = '';
 switch ($acao) {
     case 'aprovar':
         // Aprovar e rejeitar sempre partem de "pendente": a própria função confere isso.
-        $erro = aprovar_denuncia($conn, $id, $agente_id, post_texto('prioridade'), post_texto('comentario'));
+        $erro = aprovar_denuncia($conn, $id, $agente_id, post_texto('prioridade'), post_texto('comentario'),
+            post_texto('versao'));
         $sucesso = 'Denúncia aprovada e publicada.';
         break;
     case 'rejeitar':

@@ -159,6 +159,26 @@ teste('listar_fila_e_resumo',
     && iguais(['pendente', 'aberta', 'em_andamento', 'resolvida', 'rejeitada'], array_keys($resumo))
     && iguais(contar_fila($conn, 'aberta', []), $resumo['aberta']));
 
+// Revisão: o agente só aprova o conteúdo que viu (versão do texto + fotos).
+$dv = denuncia_mod($conn, $id_cida, 'Versao');
+$v1 = versao_denuncia($conn, $dv);
+$limpos_v = ['titulo' => 'ModTeste Versao trocada', 'descricao' => 'Outro texto, que o agente não leu',
+    'endereco' => 'Rua teste', 'ponto_referencia' => null, 'categoria_id' => 1, 'bairro_id' => 1];
+atualizar_denuncia($conn, $dv, $id_cida, $limpos_v);
+$v2 = versao_denuncia($conn, $dv);
+mysqli_query($conn, "INSERT INTO fotos (denuncia_id, arquivo, nome_original, tipo_mime, tamanho_bytes)
+    VALUES ($dv, 'versao_teste.png', 'x.png', 'image/png', 1)");
+$v3 = versao_denuncia($conn, $dv);
+teste('versao_muda_com_conteudo', $v1 !== $v2 && $v2 !== $v3 && iguais($v3, versao_denuncia($conn, $dv)));
+
+teste('aprovar_recusa_conteudo_alterado',
+    iguais('O autor alterou esta denúncia enquanto você a avaliava. Confira o conteúdo atualizado e aprove de novo.',
+        aprovar_denuncia($conn, $dv, $id_gil, 'alta', '', $v1))
+    && iguais('pendente', buscar_denuncia($conn, $dv)['status'])
+    && iguais(null, aprovar_denuncia($conn, $dv, $id_gil, 'alta', '', $v3))
+    && iguais('aberta', buscar_denuncia($conn, $dv)['status']));
+mysqli_query($conn, "DELETE FROM fotos WHERE denuncia_id = $dv");
+
 // Limpeza
 mysqli_query($conn, "DELETE FROM denuncias WHERE autor_id IN ($id_cida, $id_gil)");
 mysqli_query($conn, "DELETE FROM usuarios WHERE id IN ($id_cida, $id_gil)");

@@ -24,6 +24,7 @@ const TRANSICOES = [
 const MSG_CONFLITO = 'Esta denúncia foi alterada por outra pessoa enquanto você a avaliava. Confira e tente de novo.';
 const MSG_PROPRIA = 'Você não pode avaliar uma denúncia que você mesmo enviou.';
 const MSG_TRANSICAO = 'Esta mudança de status não é permitida.';
+const MSG_CONTEUDO_MUDOU = 'O autor alterou esta denúncia enquanto você a avaliava. Confira o conteúdo atualizado e aprove de novo.';
 
 function transicao_permitida(string $de, string $para): bool
 {
@@ -53,9 +54,26 @@ function registrar_historico(mysqli $conn, int $denuncia_id, int $usuario_id, ?s
 }
 
 /**
+ * "Versão" do conteúdo que o agente está vendo: texto da denúncia + fotos.
+ * O formulário de aprovação envia a versão da página; se o autor editou algo
+ * no meio tempo, as versões não batem e a aprovação é recusada.
+ */
+function versao_denuncia(mysqli $conn, int $id): string
+{
+    $stmt = mysqli_prepare($conn, 'SELECT titulo, descricao, endereco, ponto_referencia, categoria_id, bairro_id
+        FROM denuncias WHERE id = ?');
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    mysqli_stmt_execute($stmt);
+    $texto = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    $fotos = array_map(fn($f) => [$f['id'], $f['arquivo'], $f['legenda']], fotos_da_denuncia($conn, $id));
+    return hash('sha256', json_encode([$texto, $fotos]));
+}
+
+/**
  * Roda uma ação de moderação: abre a transação, trava a denúncia, confere o
- * autor e o status esperado e chama $gravar($denuncia). Retorna null quando
- * deu certo, ou a mensagem de erro (e nada é gravado).
+ * autor e o status esperado e chama $gravar($denuncia). Se $gravar devolver
+ * uma mensagem, desfaz tudo e a repassa. Retorna null quando deu certo, ou a
+ * mensagem de erro (e nada é gravado).
  */
 function moderar(mysqli $conn, int $id, int $agente_id, string $status_esperado, callable $gravar): ?string
 {
@@ -77,7 +95,11 @@ function moderar(mysqli $conn, int $id, int $agente_id, string $status_esperado,
             mysqli_rollback($conn);
             return $erro;
         }
-        $gravar($denuncia);
+        $erro = $gravar($denuncia);
+        if (is_string($erro)) {
+            mysqli_rollback($conn);
+            return $erro;
+        }
         mysqli_commit($conn);
         return null;
     } catch (Throwable $erro) {
@@ -86,8 +108,12 @@ function moderar(mysqli $conn, int $id, int $agente_id, string $status_esperado,
     }
 }
 
-/** pendente → aberta: publica, define a prioridade e o agente responsável. */
-function aprovar_denuncia(mysqli $conn, int $id, int $agente_id, string $prioridade, string $comentario): ?string
+/**
+ * pendente → aberta: publica, define a prioridade e o agente responsável.
+ * $versao é a versão do conteúdo que o agente viu (null só nos testes antigos).
+ */
+function aprovar_denuncia(mysqli $conn, int $id, int $agente_id, string $prioridade, string $comentario,
+                          ?string $versao = null): ?string
 {
     if (!in_array($prioridade, PRIORIDADES, true)) {
         return 'Escolha uma prioridade.';
@@ -96,13 +122,19 @@ function aprovar_denuncia(mysqli $conn, int $id, int $agente_id, string $priorid
     if (mb_strlen($comentario) > 1000) {
         return 'Escreva um comentário (5 a 1000 caracteres).';
     }
-    return moderar($conn, $id, $agente_id, 'pendente', function () use ($conn, $id, $agente_id, $prioridade, $comentario): void {
+    return moderar($conn, $id, $agente_id, 'pendente',
+        function () use ($conn, $id, $agente_id, $prioridade, $comentario, $versao): ?string {
+        // A linha está travada: as fotos do autor também não mudam agora.
+        if ($versao !== null && !hash_equals(versao_denuncia($conn, $id), $versao)) {
+            return MSG_CONTEUDO_MUDOU;
+        }
         $stmt = mysqli_prepare($conn, "UPDATE denuncias SET status = 'aberta', prioridade = ?, agente_id = ?,
             publicado_em = NOW() WHERE id = ?");
         mysqli_stmt_bind_param($stmt, 'sii', $prioridade, $agente_id, $id);
         mysqli_stmt_execute($stmt);
         registrar_historico($conn, $id, $agente_id, 'pendente', 'aberta',
             $comentario !== '' ? $comentario : 'Denúncia aprovada e publicada.');
+        return null;
     });
 }
 

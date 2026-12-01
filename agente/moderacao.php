@@ -14,7 +14,8 @@ $filtros = [
     'busca'        => get_texto('busca'),
     'categoria_id' => (int) get_texto('categoria'),
     'bairro_id'    => (int) get_texto('bairro'),
-    'prioridade'   => in_array(get_texto('prioridade'), PRIORIDADES, true) ? get_texto('prioridade') : null,
+    // Na aba Pendentes a prioridade ainda não foi definida: o filtro não vale ali.
+    'prioridade'   => !$pendentes && in_array(get_texto('prioridade'), PRIORIDADES, true) ? get_texto('prioridade') : null,
 ];
 $filtrando = $filtros['busca'] !== '' || $filtros['categoria_id'] || $filtros['bairro_id'] || $filtros['prioridade'];
 
@@ -54,7 +55,7 @@ require __DIR__ . '/../includes/cabecalho.php';
         <?php foreach (STATUS_FILA as $aba): ?>
             <li class="nav-item">
                 <a class="nav-link<?= $aba === $status ? ' active' : '' ?>"<?= $aba === $status ? ' aria-current="page"' : '' ?>
-                   href="<?= e(url_com(['status' => $aba, 'pagina' => null, 'ordem' => null, 'dir' => null])) ?>">
+                   href="<?= e(url_com(['status' => $aba, 'pagina' => null, 'ordem' => null, 'dir' => null, 'prioridade' => null])) ?>">
                     <?= e($rotulos_abas[$aba]) ?>
                     <span class="contagem-aba<?= $aba === 'pendente' && $resumo[$aba] > 0 ? ' contagem-alerta' : '' ?>"><?= $resumo[$aba] ?></span>
                 </a>
