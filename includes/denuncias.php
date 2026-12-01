@@ -48,6 +48,69 @@ function selo_status(string $status): string
         . e(rotulo_status($status)) . '</span>';
 }
 
+/** Como cada estado de um passo da barra de progresso é lido pelo leitor de tela. */
+const ESTADOS_PROGRESSO = [
+    'feita'    => 'concluído',
+    'atual'    => 'acontecendo agora',
+    'futura'   => 'ainda não aconteceu',
+    'recusada' => 'recusada',
+];
+
+/**
+ * Título de um item do histórico: "Enviada" no primeiro, o novo status quando
+ * ele mudou, ou "Atualização" (comentário ou mudança de prioridade).
+ */
+function titulo_historico(array $passo): string
+{
+    if ($passo['status_anterior'] === null) {
+        return 'Enviada';
+    }
+    return $passo['status_anterior'] === $passo['status_novo'] ? 'Atualização' : rotulo_status($passo['status_novo']);
+}
+
+/** Data mais recente em que o histórico registrou a mudança para $status (ou null). */
+function data_do_status(array $historico, string $status): ?string
+{
+    $data = null;
+    foreach ($historico as $passo) {
+        if ($passo['status_novo'] === $status) {
+            $data = $passo['criado_em']; // o histórico vem do mais antigo para o mais novo
+        }
+    }
+    return $data;
+}
+
+/**
+ * Passos da barra "Em que pé está" da página da denúncia. Cada passo:
+ * ['titulo', 'estado' (feita, atual, futura ou recusada), 'data' (ou null), 'icone'].
+ * Recusada mostra só dois passos: enviada e recusada.
+ */
+function etapas_progresso(array $denuncia, array $historico): array
+{
+    $status = $denuncia['status'];
+    $enviada = ['titulo' => 'Enviada', 'estado' => 'feita', 'data' => $denuncia['criado_em'], 'icone' => 'check-lg'];
+    if ($status === 'rejeitada') {
+        return [$enviada, ['titulo' => 'Recusada', 'estado' => 'recusada',
+            'data' => data_do_status($historico, 'rejeitada'), 'icone' => 'x-lg']];
+    }
+
+    $publicada = in_array($status, STATUS_PUBLICOS, true);
+    $andamento = $status === 'em_andamento';
+    $resolvida = $status === 'resolvida';
+    return [
+        $enviada,
+        ['titulo' => 'Conferida e publicada', 'estado' => $publicada ? 'feita' : 'atual',
+            'data' => $publicada ? $denuncia['publicado_em'] : null,
+            'icone' => $publicada ? 'check-lg' : 'hourglass-split'],
+        ['titulo' => 'Em andamento', 'estado' => $resolvida ? 'feita' : ($andamento ? 'atual' : 'futura'),
+            'data' => $resolvida || $andamento ? data_do_status($historico, 'em_andamento') : null,
+            'icone' => $resolvida ? 'check-lg' : 'tools'],
+        ['titulo' => 'Resolvida', 'estado' => $resolvida ? 'feita' : 'futura',
+            'data' => $resolvida ? $denuncia['resolvido_em'] : null,
+            'icone' => $resolvida ? 'check-lg' : 'flag'],
+    ];
+}
+
 function rotulo_prioridade(string $prioridade): string
 {
     $rotulos = ['baixa' => 'Baixa', 'media' => 'Média', 'alta' => 'Alta', 'urgente' => 'Urgente'];
@@ -101,6 +164,28 @@ function opcoes_ativas(mysqli $conn, string $tabela, int $incluir_id = 0): array
         $opcoes[(int) $linha['id']] = $linha['nome'];
     }
     return $opcoes;
+}
+
+/**
+ * Tipos de problema (categorias ativas) para os quadrados do formulário, com o
+ * ícone, os mais usados primeiro (empate: a ordem do cadastro). $incluir_id
+ * mantém a categoria da denúncia em edição, mesmo se desativada.
+ * Devolve [['id' => int, 'nome' => string, 'icone' => string], ...].
+ */
+function tipos_de_problema(mysqli $conn, int $incluir_id = 0): array
+{
+    $stmt = preparar($conn, 'SELECT c.id, c.nome, c.icone, COUNT(d.id) AS usos
+        FROM categorias c LEFT JOIN denuncias d ON d.categoria_id = c.id
+        WHERE c.ativo = 1 OR c.id = ?
+        GROUP BY c.id, c.nome, c.icone
+        ORDER BY usos DESC, c.id');
+    mysqli_stmt_bind_param($stmt, 'i', $incluir_id);
+    executar_ou_parar($conn, $stmt);
+    $tipos = [];
+    foreach (mysqli_fetch_all(resultado($conn, $stmt), MYSQLI_ASSOC) as $linha) {
+        $tipos[] = ['id' => (int) $linha['id'], 'nome' => $linha['nome'], 'icone' => $linha['icone'] ?: 'tag'];
+    }
+    return $tipos;
 }
 
 /**
@@ -337,7 +422,7 @@ function listar_do_autor(mysqli $conn, int $autor_id, ?string $status, array $or
     [$where, $tipos, $valores] = filtro_do_autor($autor_id, $status);
     $sql = "SELECT d.id, d.titulo, d.status, d.motivo_rejeicao, d.criado_em,
             COALESCE(d.atualizado_em, d.criado_em) AS ultima_atualizacao,
-            c.nome AS categoria, b.nome AS bairro
+            c.nome AS categoria, c.icone, b.nome AS bairro
         FROM denuncias d
         JOIN categorias c ON c.id = d.categoria_id
         JOIN bairros b ON b.id = d.bairro_id

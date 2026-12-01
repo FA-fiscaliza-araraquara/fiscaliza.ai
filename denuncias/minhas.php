@@ -26,21 +26,22 @@ require __DIR__ . '/../includes/cabecalho.php';
 <div class="admin-topo">
     <div>
         <h1>Minhas denúncias</h1>
-        <p class="admin-contagem"><?= $total ?> <?= $total === 1 ? 'denúncia' : 'denúncias' ?><?= $status ? ' com status ' . e(mb_strtolower(rotulo_status($status))) : '' ?></p>
+        <p class="admin-contagem"><?= $total ?> <?= $total === 1 ? 'denúncia' : 'denúncias' ?><?= $status ? ' na situação "' . e(mb_strtolower(rotulo_status($status))) . '"' : '' ?></p>
     </div>
-    <a class="btn btn-laranja" href="/fiscaliza/denuncias/nova.php"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nova denúncia</a>
+    <a class="btn btn-laranja btn-lg" href="/fiscaliza/denuncias/nova.php"><i class="bi bi-camera" aria-hidden="true"></i> Denunciar um problema</a>
 </div>
 
 <?php if (!$tem_alguma): ?>
-    <div class="vazio">
-        <p>Você ainda não registrou nenhuma denúncia.</p>
-        <a class="btn btn-laranja" href="/fiscaliza/denuncias/nova.php">Registrar denúncia</a>
+    <div class="vazio vazio-convite">
+        <i class="bi bi-camera" aria-hidden="true"></i>
+        <p>Você ainda não avisou a prefeitura sobre nenhum problema.<br>Viu algo errado na sua rua? Leva menos de 2 minutos.</p>
+        <a class="btn btn-laranja btn-lg" href="/fiscaliza/denuncias/nova.php">Denunciar um problema</a>
     </div>
 <?php else: ?>
     <form class="admin-busca" method="get">
-        <label class="visually-hidden" for="status">Status</label>
+        <label class="visually-hidden" for="status">Situação</label>
         <select class="form-select filtro-nivel" id="status" name="status">
-            <option value="">Todos os status</option>
+            <option value="">Todas as situações</option>
             <?php foreach ($todos_status as $s): ?>
                 <option value="<?= e($s) ?>"<?= $status === $s ? ' selected' : '' ?>><?= e(rotulo_status($s)) ?></option>
             <?php endforeach; ?>
@@ -50,17 +51,17 @@ require __DIR__ . '/../includes/cabecalho.php';
     </form>
 
     <?php if (!$denuncias): ?>
-        <div class="vazio">Nenhuma denúncia com esse status.</div>
+        <div class="vazio">Nenhuma denúncia nessa situação.</div>
     <?php else: ?>
     <div class="table-responsive">
     <table class="table align-middle tabela-admin">
         <thead><tr>
-            <?= link_ordenar('titulo', 'Título', $ordem) ?>
-            <?= link_ordenar('categoria', 'Categoria', $ordem) ?>
+            <?= link_ordenar('titulo', 'Problema', $ordem) ?>
+            <?= link_ordenar('categoria', 'Tipo', $ordem) ?>
             <?= link_ordenar('bairro', 'Bairro', $ordem) ?>
-            <?= link_ordenar('status', 'Status', $ordem) ?>
+            <?= link_ordenar('status', 'Situação', $ordem) ?>
             <?= link_ordenar('enviada', 'Enviada em', $ordem) ?>
-            <?= link_ordenar('atualizada', 'Atualizada em', $ordem) ?>
+            <?= link_ordenar('atualizada', 'Última novidade', $ordem) ?>
             <th scope="col" class="text-end">Ações</th>
         </tr></thead>
         <tbody>
@@ -72,7 +73,7 @@ require __DIR__ . '/../includes/cabecalho.php';
                         <div class="texto-apoio">Motivo: <?= e($d['motivo_rejeicao']) ?></div>
                     <?php endif; ?>
                 </td>
-                <td><?= e($d['categoria']) ?></td>
+                <td><i class="bi bi-<?= e($d['icone'] ?? 'tag') ?> coluna-icone" aria-hidden="true"></i> <?= e($d['categoria']) ?></td>
                 <td><?= e($d['bairro']) ?></td>
                 <td><?= selo_status($d['status']) ?></td>
                 <td><?= e(formatar_data($d['criado_em'])) ?></td>
