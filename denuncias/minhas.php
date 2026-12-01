@@ -74,7 +74,7 @@ require __DIR__ . '/../includes/cabecalho.php';
                 </td>
                 <td><?= e($d['categoria']) ?></td>
                 <td><?= e($d['bairro']) ?></td>
-                <td><span class="badge-status badge-status-<?= e($d['status']) ?>"><?= e(rotulo_status($d['status'])) ?></span></td>
+                <td><?= selo_status($d['status']) ?></td>
                 <td><?= e(formatar_data($d['criado_em'])) ?></td>
                 <td><?= e(formatar_data($d['ultima_atualizacao'])) ?></td>
                 <td class="acoes-linha">

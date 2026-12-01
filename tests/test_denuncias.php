@@ -41,6 +41,22 @@ teste('ultimas_so_publicas_e_ordenadas', count($ultimas) === 2
 
 teste('rotulo_status', iguais('Em andamento', rotulo_status('em_andamento')));
 
+// Etapa 7: linguagem simples e selo com cor + ícone + texto.
+teste('rotulo_status_linguagem_simples',
+    iguais('Aguardando avaliação', rotulo_status('pendente'))
+    && iguais('Publicada', rotulo_status('aberta'))
+    && iguais('Em andamento', rotulo_status('em_andamento'))
+    && iguais('Resolvida', rotulo_status('resolvida'))
+    && iguais('Recusada', rotulo_status('rejeitada')));
+
+$selo = selo_status('resolvida');
+teste('selo_status_cor_icone_texto',
+    str_contains($selo, 'badge-status-resolvida')
+    && str_contains($selo, 'bi-check-circle')
+    && str_contains($selo, 'Resolvida')
+    && str_contains($selo, 'aria-hidden="true"')
+    && !str_contains(selo_status('<script>'), '<script>'));
+
 // ---- Etapa 4, Tarefa 2: regras das denúncias ----
 // Usuários e denúncias criados aqui são apagados no fim (outros testes contam usuários).
 require_once __DIR__ . '/../includes/listagem.php';

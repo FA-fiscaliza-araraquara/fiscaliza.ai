@@ -88,7 +88,7 @@ $link_denunciar = ($nivel_menu === 'cidadao') ? '/fiscaliza/denuncias/nova.php' 
                             <p class="cartao-bairro"><i class="bi bi-geo-alt" aria-hidden="true"></i> <?= e($denuncia['bairro']) ?></p>
                         </div>
                         <div class="card-footer d-flex justify-content-between align-items-center">
-                            <span class="badge-status badge-status-<?= e($denuncia['status']) ?>"><?= e(rotulo_status($denuncia['status'])) ?></span>
+                            <?= selo_status($denuncia['status']) ?>
                             <small><?= e(formatar_data($denuncia['publicado_em'])) ?></small>
                         </div>
                     </a>

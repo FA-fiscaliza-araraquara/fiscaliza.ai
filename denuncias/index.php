@@ -109,7 +109,7 @@ require __DIR__ . '/../includes/cabecalho.php';
                         <p class="cartao-bairro"><i class="bi bi-geo-alt" aria-hidden="true"></i> <?= e($d['bairro']) ?></p>
                     </div>
                     <div class="card-footer d-flex justify-content-between align-items-center">
-                        <span class="badge-status badge-status-<?= e($d['status']) ?>"><?= e(rotulo_status($d['status'])) ?></span>
+                        <?= selo_status($d['status']) ?>
                         <small>
                             <?php if ((int) $d['total_fotos'] > 0): ?><span class="me-2" title="Fotos"><i class="bi bi-camera" aria-hidden="true"></i> <?= (int) $d['total_fotos'] ?></span><?php endif; ?>
                             <?= e(formatar_data($d['publicado_em'])) ?>

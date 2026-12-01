@@ -14,16 +14,38 @@ function sql_status_publicos(): string
     return "'" . implode("', '", STATUS_PUBLICOS) . "'";
 }
 
+/** Nome do status em linguagem simples, para qualquer morador entender. */
 function rotulo_status(string $status): string
 {
     $rotulos = [
-        'pendente'     => 'Pendente',
-        'rejeitada'    => 'Rejeitada',
-        'aberta'       => 'Aberta',
+        'pendente'     => 'Aguardando avaliação',
+        'rejeitada'    => 'Recusada',
+        'aberta'       => 'Publicada',
         'em_andamento' => 'Em andamento',
         'resolvida'    => 'Resolvida',
     ];
     return $rotulos[$status] ?? $status;
+}
+
+/** Ícone (Bootstrap Icons) de cada status. */
+function icone_status(string $status): string
+{
+    $icones = [
+        'pendente'     => 'hourglass-split',
+        'rejeitada'    => 'x-circle',
+        'aberta'       => 'megaphone',
+        'em_andamento' => 'tools',
+        'resolvida'    => 'check-circle',
+    ];
+    return $icones[$status] ?? 'circle';
+}
+
+/** Selo do status: cor + ícone + texto (nunca só a cor, para quem não diferencia cores). */
+function selo_status(string $status): string
+{
+    return '<span class="badge-status badge-status-' . e($status) . '">'
+        . '<i class="bi bi-' . e(icone_status($status)) . '" aria-hidden="true"></i> '
+        . e(rotulo_status($status)) . '</span>';
 }
 
 function rotulo_prioridade(string $prioridade): string

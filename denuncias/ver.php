@@ -41,7 +41,7 @@ require __DIR__ . '/../includes/cabecalho.php';
         </p>
         <h1><?= e($denuncia['titulo']) ?></h1>
         <div class="denuncia-selos">
-            <span class="badge-status badge-status-<?= e($denuncia['status']) ?>"><?= e(rotulo_status($denuncia['status'])) ?></span>
+            <?= selo_status($denuncia['status']) ?>
             <?php if ($publicada): ?>
                 <span class="selo-prioridade selo-prioridade-<?= e($denuncia['prioridade']) ?>">Prioridade <?= e(mb_strtolower(rotulo_prioridade($denuncia['prioridade']))) ?></span>
             <?php endif; ?>
@@ -176,7 +176,7 @@ require __DIR__ . '/../includes/cabecalho.php';
                 <ol class="linha-tempo">
                     <?php foreach ($historico as $passo): ?>
                         <li>
-                            <span class="badge-status badge-status-<?= e($passo['status_novo']) ?>"><?= e(rotulo_status($passo['status_novo'])) ?></span>
+                            <?= selo_status($passo['status_novo']) ?>
                             <time datetime="<?= e($passo['criado_em']) ?>"><?= e(formatar_data($passo['criado_em'], true)) ?></time>
                             <?php if ($passo['comentario']): ?><p><?= nl2br(e($passo['comentario'])) ?></p><?php endif; ?>
                             <?php if ($passo['usuario_nivel'] !== 'cidadao'): ?>
