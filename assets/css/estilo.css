@@ -572,3 +572,41 @@ th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
 
 .linha-tempo time { display: block; font-size: .85rem; color: #5b646a; margin-top: .25rem; }
 .linha-tempo p { margin: .35rem 0 0; }
+
+/* ---------- Moderação: fila ---------- */
+
+.abas-fila { margin-bottom: 1rem; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+.abas-fila .nav-link { color: var(--fz-tinta); font-weight: 600; white-space: nowrap; }
+.abas-fila .nav-link.active { color: var(--fz-primaria); border-top: 3px solid var(--fz-primaria); }
+
+.contagem-aba {
+    display: inline-block;
+    min-width: 1.6rem;
+    margin-left: .25rem;
+    padding: .05rem .45rem;
+    border-radius: 999px;
+    background: #eceff1;
+    color: #4a5258;
+    font-size: .8rem;
+    text-align: center;
+}
+
+.contagem-alerta { background: var(--fz-laranja); color: #fff; }
+
+.filtros-fila { margin-top: 0; }
+
+/* ---------- Moderação: painel na página da denúncia ---------- */
+
+.painel-moderacao {
+    background: #fff;
+    border: 2px solid var(--fz-laranja);
+    border-radius: 6px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+    scroll-margin-top: 1rem;
+}
+
+.painel-moderacao .titulo-bloco { color: var(--fz-laranja-escura); }
+.painel-moderacao h3 { font-family: "Barlow Semi Condensed", "Barlow", sans-serif; font-weight: 700; margin-bottom: .5rem; }
+.painel-moderacao .form-label { font-weight: 600; font-size: .9rem; margin-bottom: .2rem; }
+.painel-moderacao form.separado { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--fz-linha); }

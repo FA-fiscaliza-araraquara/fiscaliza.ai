@@ -1,11 +1,12 @@
 <?php
 // Página de uma denúncia: dados, galeria de fotos, histórico e, para quem pode,
 // edição da denúncia e gerenciamento das fotos.
-require_once __DIR__ . '/../includes/fotos.php';
+require_once __DIR__ . '/../includes/moderacao.php';
 require_once __DIR__ . '/../includes/usuarios.php';
 
 $conn = db_conectar();
 iniciar_sessao();
+sincronizar_sessao($conn); // nível e situação atuais antes de decidir o que mostrar
 $usuario = usuario_logado();
 
 $id = (int) get_texto('id');
@@ -59,7 +60,11 @@ require __DIR__ . '/../includes/cabecalho.php';
     </header>
 
     <?php if ($denuncia['status'] === 'pendente'): ?>
-        <div class="alert alert-secondary">Esta denúncia aguarda a avaliação de um agente. Só você e a equipe da prefeitura podem vê-la.</div>
+        <div class="alert alert-secondary">
+            <?= eh_autor($denuncia, $usuario)
+                ? 'Esta denúncia aguarda a avaliação de um agente. Só você e a equipe da prefeitura podem vê-la.'
+                : 'Esta denúncia aguarda avaliação e ainda não aparece para o público.' ?>
+        </div>
     <?php elseif ($denuncia['status'] === 'rejeitada'): ?>
         <div class="alert alert-danger">
             <strong>Denúncia rejeitada.</strong>
@@ -146,6 +151,8 @@ require __DIR__ . '/../includes/cabecalho.php';
         </div>
 
         <div class="col-lg-4">
+            <?php if (eh_equipe($usuario)) { require __DIR__ . '/../includes/painel_moderacao.php'; } ?>
+
             <dl class="denuncia-dados">
                 <div><dt>Endereço</dt><dd><?= e($denuncia['endereco']) ?></dd></div>
                 <?php if ($denuncia['ponto_referencia']): ?>

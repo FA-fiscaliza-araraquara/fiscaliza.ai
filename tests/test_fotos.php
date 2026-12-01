@@ -75,9 +75,9 @@ teste('salvar_foto_nome_aleatorio', $id_foto > 0
     && iguais(1, count(fotos_da_denuncia($conn, $id_den))));
 
 $antigo = $foto['arquivo'];
-trocar_foto($conn, $id_foto, arquivo_teste('foto.webp'), 'copy');
+trocar_foto($conn, $id_foto, 1, arquivo_teste('foto.webp'), 'copy');
 $trocada = buscar_foto($conn, $id_foto);
-salvar_legenda($conn, $id_foto, 'Nova legenda');
+salvar_legenda($conn, $id_foto, 1, 'Nova legenda');
 teste('trocar_foto_apaga_antigo', !is_file($pasta_teste . '/' . $antigo)
     && is_file($pasta_teste . '/' . $trocada['arquivo'])
     && str_ends_with($trocada['arquivo'], '.webp')
@@ -95,6 +95,20 @@ excluir_denuncia($conn, $id_den);
 teste('excluir_denuncia_apaga_fotos', !is_file($pasta_teste . '/' . $f1) && !is_file($pasta_teste . '/' . $f2)
     && iguais(null, buscar_denuncia($conn, $id_den))
     && iguais([], fotos_da_denuncia($conn, $id_den)));
+
+// O cidadão só exclui a própria denúncia enquanto pendente (conferido no SQL).
+$id_ex = denuncia_teste($conn);
+$arq_ex = buscar_foto($conn, salvar_foto($conn, $id_ex, arquivo_teste('foto.png'), null, 'copy'))['arquivo'];
+$de_outro = excluir_denuncia_pendente($conn, $id_ex, 99);
+mysqli_query($conn, "UPDATE denuncias SET status = 'aberta' WHERE id = $id_ex");
+$ja_aprovada = excluir_denuncia_pendente($conn, $id_ex, 1);
+$ainda_existe = buscar_denuncia($conn, $id_ex) !== null && is_file($pasta_teste . '/' . $arq_ex);
+mysqli_query($conn, "UPDATE denuncias SET status = 'pendente' WHERE id = $id_ex");
+$do_autor = excluir_denuncia_pendente($conn, $id_ex, 1);
+teste('excluir_denuncia_pendente_so_do_autor', $de_outro === false && $ja_aprovada === false && $ainda_existe
+    && $do_autor === true
+    && iguais(null, buscar_denuncia($conn, $id_ex))
+    && !is_file($pasta_teste . '/' . $arq_ex));
 
 $autor = ['id' => 1, 'nivel' => 'cidadao'];
 $outro = ['id' => 99, 'nivel' => 'cidadao'];
@@ -141,7 +155,7 @@ teste('criar_denuncia_com_fotos_ok', $id_ok > 0
 
 $lancou = false;
 try {
-    adicionar_fotos($conn, $id_ok, [arquivo_teste('foto.webp'), arquivo_teste('foto.png')], mover_falha_no_segundo());
+    adicionar_fotos($conn, $id_ok, 1, [arquivo_teste('foto.webp'), arquivo_teste('foto.png')], mover_falha_no_segundo());
 } catch (Throwable $erro) {
     $lancou = true;
 }
@@ -155,7 +169,7 @@ mysqli_query($conn, "CREATE TRIGGER recusa_troca BEFORE UPDATE ON fotos FOR EACH
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'troca recusada no teste'");
 $lancou = false;
 try {
-    trocar_foto($conn, (int) $foto_troca['id'], arquivo_teste('foto.webp'), 'copy');
+    trocar_foto($conn, (int) $foto_troca['id'], 1, arquivo_teste('foto.webp'), 'copy');
 } catch (Throwable $erro) {
     $lancou = true;
 }
@@ -165,6 +179,25 @@ teste('trocar_foto_falha_no_banco_sem_orfao', $lancou
     && is_file($pasta_teste . '/' . $foto_troca['arquivo']));
 
 excluir_denuncia($conn, $id_ok);
+
+// Revisão da etapa 5: enviar, trocar e mudar legenda só na denúncia pendente
+// do próprio autor, conferido no banco (com a linha travada) e não só no PHP.
+$id_rv = denuncia_teste($conn);
+$foto_rv = buscar_foto($conn, salvar_foto($conn, $id_rv, arquivo_teste('foto.png'), 'Legenda original', 'copy'));
+$arquivos_antes = glob($pasta_teste . '/*');
+$de_outro = adicionar_fotos($conn, $id_rv, 99, [arquivo_teste('foto.jpg')], 'copy');
+mysqli_query($conn, "UPDATE denuncias SET status = 'aberta' WHERE id = $id_rv");
+$apos_aprovar = adicionar_fotos($conn, $id_rv, 1, [arquivo_teste('foto.jpg')], 'copy');
+$troca = trocar_foto($conn, (int) $foto_rv['id'], 1, arquivo_teste('foto.webp'), 'copy');
+$legenda = salvar_legenda($conn, (int) $foto_rv['id'], 1, 'Legenda trocada depois');
+$foto_depois = buscar_foto($conn, (int) $foto_rv['id']);
+teste('fotos_so_na_pendente_do_autor', $de_outro === false && $apos_aprovar === false
+    && $troca === false && $legenda === false
+    && iguais(1, count(fotos_da_denuncia($conn, $id_rv)))
+    && iguais($foto_rv['arquivo'], $foto_depois['arquivo'])
+    && iguais('Legenda original', $foto_depois['legenda'])
+    && iguais($arquivos_antes, glob($pasta_teste . '/*')));
+excluir_denuncia($conn, $id_rv);
 
 // Limpeza: pasta temporária e variável de ambiente.
 array_map('unlink', glob($pasta_teste . '/*') ?: []);

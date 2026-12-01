@@ -118,12 +118,22 @@ teste('pode_editar_denuncia',
     && !pode_editar_denuncia(['status' => 'pendente', 'autor_id' => $id_autor], $agente)
     && !pode_editar_denuncia(['status' => 'pendente', 'autor_id' => $id_autor], null));
 
-atualizar_denuncia($conn, $id_nova, array_merge(validar_denuncia($conn, $dados_ok)['limpos'],
+$gravou = atualizar_denuncia($conn, $id_nova, $id_autor, array_merge(validar_denuncia($conn, $dados_ok)['limpos'],
     ['titulo' => 'Buraco ainda maior', 'ponto_referencia' => 'Em frente à padaria', 'bairro_id' => 2]));
 $editada = buscar_denuncia($conn, $id_nova);
-teste('atualizar_denuncia_grava', iguais('Buraco ainda maior', $editada['titulo'])
+teste('atualizar_denuncia_grava', $gravou === true
+    && iguais('Buraco ainda maior', $editada['titulo'])
     && iguais('Em frente à padaria', $editada['ponto_referencia'])
     && iguais(2, (int) $editada['bairro_id']));
+
+// Só grava se a denúncia ainda estiver pendente E for do autor (conferido no SQL).
+$outra_edicao = array_merge(validar_denuncia($conn, $dados_ok)['limpos'], ['titulo' => 'Tentativa indevida']);
+$de_outro = atualizar_denuncia($conn, $id_nova, $id_autor + 1, $outra_edicao);
+mysqli_query($conn, "UPDATE denuncias SET status = 'aberta' WHERE id = $id_nova");
+$ja_aprovada = atualizar_denuncia($conn, $id_nova, $id_autor, $outra_edicao);
+mysqli_query($conn, "UPDATE denuncias SET status = 'pendente' WHERE id = $id_nova");
+teste('atualizar_denuncia_so_pendente', $de_outro === false && $ja_aprovada === false
+    && iguais('Buraco ainda maior', buscar_denuncia($conn, $id_nova)['titulo']));
 
 // Uma rejeitada do autor e uma aberta de outro autor, com categoria 3.
 mysqli_query($conn, "INSERT INTO denuncias (titulo, descricao, endereco, categoria_id, bairro_id, autor_id, status, motivo_rejeicao)

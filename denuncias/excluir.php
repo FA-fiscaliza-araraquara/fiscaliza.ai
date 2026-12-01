@@ -20,8 +20,9 @@ if ($denuncia === null || !pode_ver_denuncia($denuncia, usuario_logado())) {
     flash_definir('danger', 'Denúncia não encontrada.');
 } elseif (!pode_editar_denuncia($denuncia, usuario_logado())) {
     flash_definir('danger', 'Esta denúncia não pode mais ser alterada.');
+} elseif (!excluir_denuncia_pendente($conn, $id, usuario_logado()['id'])) {
+    flash_definir('danger', 'Esta denúncia não pode mais ser alterada.'); // aprovada no meio tempo
 } else {
-    excluir_denuncia($conn, $id);
     flash_definir('success', 'Denúncia excluída.');
 }
 redirecionar('/fiscaliza/denuncias/minhas.php');

@@ -5,6 +5,8 @@ require_once __DIR__ . '/../includes/fotos.php';
 require_once __DIR__ . '/../includes/listagem.php';
 
 $conn = db_conectar();
+iniciar_sessao();
+sincronizar_sessao($conn);
 
 $filtros = [
     'busca'        => get_texto('busca'),
