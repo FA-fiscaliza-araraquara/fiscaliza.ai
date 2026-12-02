@@ -1,12 +1,14 @@
 # Fiscaliza.ai
 
-Plataforma web para denúncia de problemas urbanos em **Araraquara-SP**: buracos, iluminação pública, vazamentos, esgoto, mato alto, descarte irregular de lixo e outros.
+Plataforma web para os moradores de **Araraquara-SP** avisarem a prefeitura sobre problemas na cidade: buracos, postes apagados, vazamentos, esgoto, mato alto, lixo e entulho, focos de dengue e outros.
 
-O cidadão registra a denúncia com fotos, um agente da prefeitura verifica se o relato é verdadeiro e o aprova, e então a denúncia é publicada para todos e acompanhada até a resolução.
+O cidadão denuncia o problema com fotos, um agente da prefeitura confere se o relato é verdadeiro e o publica, e todos acompanham cada passo até a solução.
 
 > Projeto de Curricularização da Extensão – Programação Web (PHP) e Banco de Dados (MySQL)
 > Análise e Desenvolvimento de Sistemas – 4º semestre – Fatec Araraquara
 > Professor: Me. Leonardo José de Lima Ferrucci
+
+![Página inicial do Fiscaliza.ai](docs/imagens/inicio.png)
 
 ## Autores
 
@@ -15,25 +17,67 @@ O cidadão registra a denúncia com fotos, um agente da prefeitura verifica se o
 - Luccas Julio
 - Matheus Becassi
 
+## Documentação
+
+| Documento | Arquivo |
+|---|---|
+| Manual de utilização (com capturas de tela de cada operação) | [PDF](docs/Manual_Fiscaliza.ai.pdf) · [Word](docs/Manual_Fiscaliza.ai.docx) |
+| Relatório do projeto (com o código-fonte completo e o script do banco nos anexos) | [PDF](docs/Relatorio_Fiscaliza.ai.pdf) · [Word](docs/Relatorio_Fiscaliza.ai.docx) |
+| Diagrama do banco de dados | [PNG](docs/diagrama_banco.png) |
+| Script de geração do banco | [database/fiscaliza.sql](database/fiscaliza.sql) |
+| Vídeo do sistema funcionando | *link do YouTube em breve* |
+
+## O que o sistema faz
+
+| Quem usa | O que pode fazer |
+|---|---|
+| **Visitante** (sem conta) | Ver os problemas publicados, procurar pelo bairro, filtrar e acompanhar o andamento de cada um. |
+| **Cidadão** (16 anos ou mais) | Criar conta, denunciar em 3 passos com até 5 fotos, acompanhar em "Minhas denúncias", editar ou excluir enquanto aguarda avaliação e cuidar das fotos (enviar, legenda, trocar, remover). |
+| **Agente** (prefeitura) | Avaliar as denúncias (publicar com prioridade ou recusar com motivo), atualizar o andamento, comentar e ver os relatórios. |
+| **Administrador** | Tudo o que o agente faz, mais cadastrar usuários, tipos de problema e bairros, e ver os relatórios de usuários e de desempenho dos agentes. |
+
+Ciclo de uma denúncia: **Aguardando avaliação → Publicada → Em andamento → Resolvida** (ou **Recusada**, com o motivo). Cada mudança fica registrada nas "Respostas da prefeitura" e aparece no quadro **Em que pé está** da página da denúncia.
+
+| Denunciar um problema | Página da denúncia | Avaliar denúncias (equipe) |
+|---|---|---|
+| ![Formulário em 3 passos](docs/imagens/denunciar.png) | ![Quadro Em que pé está](docs/imagens/denuncia.png) | ![Fila de avaliação](docs/imagens/avaliar.png) |
+
+### Acessibilidade
+
+- Botões **A+ / A− / Alto contraste** em todas as páginas (a escolha fica guardada no navegador).
+- Linguagem simples, situações sempre com ícone e texto, além da cor.
+- Contraste de cores no padrão WCAG AA, navegação completa pelo teclado e atalho "Pular para o conteúdo".
+- Layout que se ajusta ao celular.
+
 ## Tecnologias
 
-- PHP 8 (procedural)
-- MariaDB / MySQL
-- Bootstrap 5 e Bootstrap Icons
-- XAMPP
+- **PHP 8, exclusivamente procedural**: sem classes, objetos, exceções (`try/catch`) ou funções anônimas.
+- **MariaDB / MySQL** com a extensão `mysqli` em estilo procedural e prepared statements em todas as consultas com dados do usuário.
+- **Bootstrap 5.3**, Bootstrap Icons e a fonte Atkinson Hyperlegible.
+- JavaScript só para conforto na tela. Nenhuma regra depende dele.
+- XAMPP para rodar localmente.
+
+### Segurança
+
+- Senha com SHA-256 e salt derivado do login (e-mail).
+- Prepared statements em todas as consultas com dados do usuário.
+- Toda saída passa por `htmlspecialchars` (prevenção de XSS) e as entradas são validadas no servidor.
+- Token anti-CSRF em todos os formulários.
+- Três níveis de usuário, com a permissão conferida em cada página.
+- Fotos com o tipo conferido pelo conteúdo, nome aleatório e pasta sem execução de PHP.
 
 ## Instalação
 
-1. Instale o [XAMPP](https://www.apachefriends.org/) e inicie os módulos **Apache** e **MySQL**.
-2. Clone o repositório dentro da pasta `htdocs`:
+1. Instale o [XAMPP](https://www.apachefriends.org/) (PHP 8 e MariaDB 10.4 ou superior) e inicie os módulos **Apache** e **MySQL**.
+2. Coloque o projeto em `C:\xampp\htdocs\fiscaliza`. Dá para descompactar o .zip entregue ou clonar o repositório:
    ```
    cd C:\xampp\htdocs
    git clone https://github.com/FA-fiscaliza-araraquara/fiscaliza.ai.git fiscaliza
    ```
-3. Acesse `http://localhost/phpmyadmin`, abra **Importar** e selecione o arquivo `database/fiscaliza.sql`.
-4. Se o seu MySQL tiver senha, ajuste `config/conexao.php`.
-5. No `php.ini`, confirme `upload_max_filesize = 2M` (ou maior) e `post_max_size = 12M` (ou maior).
-6. Acesse `http://localhost/fiscaliza`.
+3. Acesse `http://localhost/phpmyadmin`, abra **Importar**, selecione o arquivo `database/fiscaliza.sql` e clique em **Importar**. O script cria o banco `fiscaliza` com as tabelas, 21 categorias, 281 bairros de Araraquara e o administrador.
+4. Se o seu MySQL tiver senha ou outro usuário, ajuste as constantes no começo de `config/conexao.php`.
+5. No `php.ini` (XAMPP Control Panel → Apache → Config), confirme `upload_max_filesize = 2M` (ou maior) e `post_max_size = 12M` (ou maior) e reinicie o Apache.
+6. Acesse **http://localhost/fiscaliza**.
 
 ## Primeiro acesso
 
@@ -42,11 +86,32 @@ O cidadão registra a denúncia com fotos, um agente da prefeitura verifica se o
 | E-mail | `admin@fiscaliza.ai` |
 | Senha  | `Admin@123`          |
 
-Troque a senha após o primeiro acesso e cadastre os agentes em **Administração → Usuários**.
+Depois de entrar, troque a senha e cadastre os agentes em **Administração → Usuários**. Os cidadãos criam a própria conta em **Criar conta**.
 
-## Documentação
+## Testes automatizados
 
-- [Relatório do projeto](docs/Relatorio_Fiscaliza.ai.docx)
-- [Diagrama do banco de dados](docs/diagrama_banco.png)
-- Manual de utilização: *em breve*
-- Vídeo de demonstração: *em breve*
+São 160 testes escritos em PHP procedural. Eles rodam num banco separado (`fiscaliza_teste`), recriado a cada execução, e não mexem nos dados do sistema:
+
+```
+cd C:\xampp\htdocs\fiscaliza
+C:\xampp\php\php.exe tests/run.php
+```
+
+O resultado esperado é `160 testes, 0 falhas`.
+
+## Estrutura das pastas
+
+| Pasta | Conteúdo |
+|---|---|
+| `config/` | Conexão com o banco e funções de tratamento de erros |
+| `includes/` | Regras do sistema (usuários, denúncias, fotos, moderação, relatórios, segurança) e o cabeçalho e o rodapé comuns |
+| `auth/` | Criar conta, entrar e sair |
+| `denuncias/` | Denunciar, editar, fotos, Minhas denúncias, lista pública e página da denúncia |
+| `agente/` | Fila de avaliação e ações de moderação |
+| `admin/` | Usuários, categorias e bairros |
+| `relatorios/` | Relatórios ordenáveis e imprimíveis |
+| `assets/` | Estilos (CSS) e scripts (JS) |
+| `uploads/` | Fotos enviadas (sem execução de PHP) |
+| `database/` | Script de geração do banco |
+| `tests/` | Testes automatizados (bloqueados para o navegador) |
+| `docs/` | Relatório, manual, diagrama e imagens |

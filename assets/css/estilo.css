@@ -629,7 +629,7 @@ html.alto-contraste .hero-cidade { opacity: .45; }
     font-family: inherit;
     font-weight: 700;
     background: var(--fz-azul-claro);
-    white-space: nowrap;
+    white-space: normal; /* quebra só quando falta espaço (ex.: "Última novidade") */
 }
 
 .link-ordenar { color: inherit; text-decoration: none; }
@@ -646,12 +646,11 @@ th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
 .badge-ativo   { background: #e3f3e7; color: #22703a; font-weight: 600; }
 .badge-inativo { background: #eceff1; color: #4a5258; font-weight: 600; }
 
-.acoes-linha {
-    display: flex;
-    flex-wrap: nowrap;
-    justify-content: flex-end;
-    gap: .35rem;
-}
+/* A célula continua sendo célula de tabela (flex nela quebrava a linha);
+   os botões ficam lado a lado, sem quebrar. */
+.acoes-linha { white-space: nowrap; text-align: right; }
+.acoes-linha > * { display: inline-block; vertical-align: middle; }
+.acoes-linha > * + * { margin-left: .35rem; }
 
 .acoes-linha form { margin: 0; }
 
@@ -723,7 +722,7 @@ th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
 
 .etapa-titulo { display: flex; align-items: center; gap: .85rem; margin-bottom: 1.25rem; }
 
-.etapa-titulo span {
+.etapa-titulo > span {
     flex: none;
     display: flex;
     align-items: center;
