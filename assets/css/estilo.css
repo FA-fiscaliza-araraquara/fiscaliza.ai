@@ -955,6 +955,7 @@ th[aria-sort] .link-ordenar { color: var(--fz-primaria); }
 
 .progresso-bola {
     position: relative;
+    z-index: 1; /* na frente da linha que liga os passos (senão ela risca a bolinha) */
     display: inline-flex;
     align-items: center;
     justify-content: center;
