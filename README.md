@@ -25,7 +25,7 @@ O cidadão denuncia o problema com fotos, um agente da prefeitura confere se o r
 | Relatório do projeto (com o código-fonte completo e o script do banco nos anexos) | [PDF](docs/Relatorio_Fiscaliza.ai.pdf) · [Word](docs/Relatorio_Fiscaliza.ai.docx) |
 | Diagrama do banco de dados | [PNG](docs/diagrama_banco.png) |
 | Script de geração do banco | [database/fiscaliza.sql](database/fiscaliza.sql) |
-| Vídeo do sistema funcionando | *link do YouTube em breve* |
+| Vídeo do sistema funcionando | [YouTube](https://www.youtube.com/watch?v=enASXXue5Cc) |
 
 ## O que o sistema faz
 
