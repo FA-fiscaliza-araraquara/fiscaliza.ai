@@ -25,7 +25,7 @@ O cidadão denuncia o problema com fotos, um agente da prefeitura confere se o r
 | Relatório do projeto (com o código-fonte completo e o script do banco nos anexos) | [PDF](docs/Relatorio_Fiscaliza.ai.pdf) · [Word](docs/Relatorio_Fiscaliza.ai.docx) |
 | Diagrama do banco de dados | [PNG](docs/diagrama_banco.png) |
 | Script de geração do banco | [database/fiscaliza.sql](database/fiscaliza.sql) |
-| Vídeo do sistema funcionando | [YouTube](https://www.youtube.com/watch?v=enASXXue5Cc) |
+| Vídeo do sistema funcionando | [Dailymotion](https://www.dailymotion.com/video/k3SblYKKEbKC6INs9Y2) |
 
 ## O que o sistema faz
 
@@ -115,3 +115,16 @@ O resultado esperado é `160 testes, 0 falhas`.
 | `database/` | Script de geração do banco |
 | `tests/` | Testes automatizados (bloqueados para o navegador) |
 | `docs/` | Relatório, manual, diagrama e imagens |
+
+## Declaração de uso de Inteligência Artificial
+
+Este projeto foi desenvolvido com o apoio de uma ferramenta de Inteligência Artificial: o **Claude Code** (assistente de programação da Anthropic, com o modelo Claude).
+
+A IA foi usada para:
+
+- planejar as etapas de desenvolvimento e organizar as tarefas;
+- escrever e revisar o código PHP, o SQL, o CSS e o JavaScript;
+- escrever os testes automatizados e procurar erros;
+- gerar e revisar a documentação (relatório, manual, README e capturas de tela).
+
+O grupo definiu o tema, os requisitos e as regras do sistema, tomou as decisões ao longo do projeto, testou o sistema, revisou o resultado de cada etapa e fez os commits no repositório. A responsabilidade pelo conteúdo entregue é dos autores.
